@@ -48,6 +48,8 @@ export interface TimelineEvent {
   author: DashboardUser;
   at: string;
   body?: string;
+  /** GitHub-rendered body, including signed URLs for private attachments. */
+  bodyHTML?: string;
   /** File path for inline-comment events. */
   path?: string;
   /** Diff line for inline-comment events. */

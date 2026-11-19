@@ -382,6 +382,7 @@ export function buildTimeline(
       // The PR description rides with the opened event so it reads as
       // "author opened this PR saying X" in the timeline narrative.
       body: pr.body?.trim() ? pr.body : undefined,
+      bodyHTML: pr.bodyHTML,
     },
   ];
 
@@ -416,6 +417,7 @@ export function buildTimeline(
         author: reviewAuthor,
         at: r.submittedAt,
         body: trimmedBody || undefined,
+        bodyHTML: r.bodyHTML,
       });
     } else if (inlineCount === 0) {
       // No review-level signal and no inline comments — drop entirely.
@@ -447,6 +449,7 @@ export function buildTimeline(
         author: reviewAuthor,
         at: c.createdAt,
         body: c.body,
+        bodyHTML: c.bodyHTML,
         path: c.path,
         ...(line != null ? { line } : {}),
         ...(side ? { side } : {}),
@@ -462,6 +465,7 @@ export function buildTimeline(
       author: toUser(c.author),
       at: c.createdAt,
       body: c.body,
+      bodyHTML: c.bodyHTML,
     });
   }
 

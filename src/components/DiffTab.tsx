@@ -8,8 +8,6 @@ import {
 } from 'react';
 import { Check, ExternalLink } from 'lucide-react';
 import { formatDistanceToNowStrict } from 'date-fns';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import type {
   DiffFile,
   DiffFileKind,
@@ -17,6 +15,7 @@ import type {
   DiffRow,
 } from '../types/diff';
 import type { DashboardPR, TimelineEvent } from '../types/dashboard';
+import { CommentBody } from './CommentBody';
 import { Avatar } from './primitives';
 import { usePRDiff } from '../hooks/usePRDiff';
 import { isEditableTarget } from '../hooks/useKeyboardNav';
@@ -1015,6 +1014,7 @@ function FileBody({
           key={`${file.path}-${i}`}
           hunk={h}
           path={file.path}
+          prUrl={prUrl}
           inlineComments={inlineComments}
           fontSize={fontSize}
           lineHeight={lineHeight}
@@ -1029,12 +1029,14 @@ function FileBody({
 function Hunk({
   hunk,
   path,
+  prUrl,
   inlineComments,
   fontSize,
   lineHeight,
 }: {
   hunk: DiffHunk;
   path: string;
+  prUrl: string;
   inlineComments: Map<string, TimelineEvent[]>;
   fontSize: number;
   lineHeight: number;
@@ -1076,7 +1078,7 @@ function Hunk({
                 return (
                   <div key={side} style={{ minWidth: 0, background: 'var(--bg-1)', borderLeft: side === 'new' ? '1px solid var(--line-2)' : undefined }}>
                     <SplitLine row={row} side={side} fontSize={fontSize} lineHeight={lineHeight} />
-                    {events && events.length > 0 && <InlineThread events={events} compact />}
+                    {events && events.length > 0 && <InlineThread events={events} prUrl={prUrl} compact />}
                   </div>
                 );
               })}
@@ -1102,7 +1104,7 @@ function Hunk({
         return (
           <div key={i}>
             <DiffLineEl row={row} fontSize={fontSize} lineHeight={lineHeight} />
-            {thread && thread.length > 0 && <InlineThread events={thread} />}
+            {thread && thread.length > 0 && <InlineThread events={thread} prUrl={prUrl} />}
           </div>
         );
       })}
@@ -1223,9 +1225,11 @@ function lineNumStyle(bg: string): CSSProperties {
 
 function InlineThread({
   events,
+  prUrl,
   compact = false,
 }: {
   events: TimelineEvent[];
+  prUrl: string;
   compact?: boolean;
 }): JSX.Element {
   return (
@@ -1270,20 +1274,7 @@ function InlineThread({
               })}
             </span>
           </div>
-          {entry.body && (
-            <div
-              style={{
-                marginTop: 6,
-                fontSize: 12.5,
-                color: 'var(--fg-1)',
-                lineHeight: 1.5,
-              }}
-            >
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {entry.body}
-              </ReactMarkdown>
-            </div>
-          )}
+          <CommentBody event={entry} prUrl={prUrl} />
         </div>
       ))}
     </div>

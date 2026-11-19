@@ -37,6 +37,7 @@ export type GqlRequestedReviewer =
 export interface GqlReviewComment {
   id: string;
   body: string;
+  bodyHTML?: string;
   path: string;
   line: number | null;
   originalLine: number | null;
@@ -49,6 +50,7 @@ export interface GqlReview {
   state: ReviewState;
   submittedAt: string | null;
   body: string;
+  bodyHTML?: string;
   comments: { nodes: GqlReviewComment[] };
 }
 
@@ -69,6 +71,7 @@ export interface GqlIssueComment {
   id: string;
   author: GqlUser | null;
   body: string;
+  bodyHTML?: string;
   createdAt: string;
 }
 
@@ -136,10 +139,12 @@ export interface GqlPullRequest {
   labels: { nodes: GqlLabel[] };
 }
 
-export type GqlConversation = Pick<GqlPullRequest, 'id' | 'createdAt' | 'body' | 'author' | 'reviews' | 'comments'>;
+export type GqlConversation = Pick<GqlPullRequest, 'id' | 'createdAt' | 'body' | 'author' | 'reviews' | 'comments'> & {
+  bodyHTML?: string;
+};
 
 export type GqlPRSummary = Omit<GqlPullRequest, 'reviews' | 'comments' | 'assignees'> & {
-  reviews: { nodes: (Omit<GqlReview, 'body' | 'comments'> & {
+  reviews: { nodes: (Omit<GqlReview, 'body' | 'bodyHTML' | 'comments'> & {
     comments: { nodes: Pick<GqlReviewComment, 'createdAt'>[] };
   })[] };
   comments: { nodes: Pick<GqlIssueComment, 'createdAt' | 'author'>[] };

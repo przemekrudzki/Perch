@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { transformDashboard, buildTimeline } from './transform';
-import type { GqlDashboardResponse, GqlPullRequest, GqlPRSummary } from '../types/github';
+import type { GqlConversation, GqlDashboardResponse, GqlPullRequest, GqlPRSummary } from '../types/github';
 
 function makeGqlPR(overrides: Partial<GqlPullRequest> = {}): GqlPullRequest {
   const now = new Date().toISOString();
@@ -156,40 +156,46 @@ describe('transformDashboard', () => {
     const t1 = '2026-04-20T11:00:00Z';
     const t2 = '2026-04-20T12:00:00Z';
     const t3 = '2026-04-20T13:00:00Z';
-    const pr = makeGqlPR({
-      createdAt: t0,
-      updatedAt: t3,
-      reviews: {
-        nodes: [
-          {
-            id: 'R1',
-            author: { login: 'bob' },
-            state: 'CHANGES_REQUESTED',
-            submittedAt: t1,
-            body: 'Please fix the migration',
-            comments: { nodes: [] },
-          },
-          {
-            id: 'R2',
-            author: { login: 'carol' },
-            state: 'COMMENTED',
-            submittedAt: t2,
-            body: '',
-            comments: { nodes: [] },
-          },
-        ],
-      },
-      comments: {
-        nodes: [
-          {
-            id: 'C1',
-            author: { login: 'dave' },
-            body: 'Thanks for the fix!',
-            createdAt: t3,
-          },
-        ],
-      },
-    });
+    const pr: GqlConversation = {
+      ...makeGqlPR({
+        createdAt: t0,
+        updatedAt: t3,
+        body: '![Opening screenshot](https://example.com/description.png)',
+        reviews: {
+          nodes: [
+            {
+              id: 'R1',
+              author: { login: 'bob' },
+              state: 'CHANGES_REQUESTED',
+              submittedAt: t1,
+              body: 'Please fix the migration',
+              bodyHTML: '<p>Please fix the migration</p>',
+              comments: { nodes: [] },
+            },
+            {
+              id: 'R2',
+              author: { login: 'carol' },
+              state: 'COMMENTED',
+              submittedAt: t2,
+              body: '',
+              comments: { nodes: [] },
+            },
+          ],
+        },
+        comments: {
+          nodes: [
+            {
+              id: 'C1',
+              author: { login: 'dave' },
+              body: 'Thanks for the fix!',
+              bodyHTML: '<p>Thanks for the fix!</p>',
+              createdAt: t3,
+            },
+          ],
+        },
+      }),
+      bodyHTML: '<img alt="Opening screenshot" src="https://example.com/description.png">',
+    };
     const tl = buildTimeline(pr);
     expect(tl.map((e) => e.kind)).toEqual([
       'opened',
@@ -197,6 +203,11 @@ describe('transformDashboard', () => {
       'comment',
     ]);
     expect(tl[1]!.body).toBe('Please fix the migration');
+    expect(tl.map((event) => event.bodyHTML)).toEqual([
+      pr.bodyHTML,
+      '<p>Please fix the migration</p>',
+      '<p>Thanks for the fix!</p>',
+    ]);
   });
 
   it('excludes the PR author from reviewer/approval tallies', () => {
@@ -572,6 +583,7 @@ describe('transformDashboard', () => {
                 {
                   id: 'RC1',
                   body: 'nit: naming',
+                  bodyHTML: '<p><img alt="Example" src="https://example.com/review.png"></p>',
                   path: 'src/foo.ts',
                   line: 42,
                   originalLine: 42,
@@ -598,6 +610,7 @@ describe('transformDashboard', () => {
     expect(kinds).toEqual(['opened', 'inline-comment', 'inline-comment']);
     expect(tl[1]!.path).toBe('src/foo.ts');
     expect(tl[1]!.line).toBe(42);
+    expect(tl[1]!.bodyHTML).toContain('https://example.com/review.png');
   });
 
   it('marks inline comment side based on which line field is set', () => {

@@ -345,6 +345,7 @@ export const CONVERSATION_QUERY = /* GraphQL */ `
         id
         createdAt
         body
+        bodyHTML
         author { login ... on User { avatarUrl } }
         reviews(last: 20) {
           nodes {
@@ -356,10 +357,12 @@ export const CONVERSATION_QUERY = /* GraphQL */ `
             state
             submittedAt
             body
+            bodyHTML
             comments(first: 10) {
               nodes {
                 id
                 body
+                bodyHTML
                 path
                 line
                 originalLine
@@ -376,6 +379,7 @@ export const CONVERSATION_QUERY = /* GraphQL */ `
               ... on User { avatarUrl }
             }
             body
+            bodyHTML
             createdAt
           }
         }

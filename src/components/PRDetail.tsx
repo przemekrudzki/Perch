@@ -21,9 +21,8 @@ import {
   GitMerge,
 } from 'lucide-react';
 import { formatDistanceToNowStrict } from 'date-fns';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import type { DashboardPR, TimelineEvent } from '../types/dashboard';
+import { CommentBody } from './CommentBody';
 import {
   Avatar,
   DraftChip,
@@ -373,7 +372,7 @@ export function PRDetail({
           className="scroll-zone"
         >
           <SectionLabel>Timeline</SectionLabel>
-          <Timeline events={pr.timeline} />
+          <Timeline events={pr.timeline} prUrl={pr.url} />
 
         <div style={{ height: 20 }} />
 
@@ -1562,7 +1561,7 @@ function StatusCard({
   );
 }
 
-function Timeline({ events }: { events: TimelineEvent[] }) {
+function Timeline({ events, prUrl }: { events: TimelineEvent[]; prUrl: string }) {
   if (events.length === 0) {
     return (
       <div style={{ fontSize: 12, color: 'var(--fg-3)' }}>
@@ -1584,7 +1583,7 @@ function Timeline({ events }: { events: TimelineEvent[] }) {
         }}
       />
       {events.map((e) => (
-        <TimelineItem key={e.id} event={e} />
+        <TimelineItem key={e.id} event={e} prUrl={prUrl} />
       ))}
     </div>
   );
@@ -1602,7 +1601,7 @@ const EVENT_META: Record<
   comment: { dot: 'var(--info)', verb: 'commented' },
 };
 
-function TimelineItem({ event }: { event: TimelineEvent }) {
+function TimelineItem({ event, prUrl }: { event: TimelineEvent; prUrl: string }) {
   const meta = EVENT_META[event.kind];
   const when = (() => {
     try {
@@ -1690,189 +1689,8 @@ function TimelineItem({ event }: { event: TimelineEvent }) {
           {when}
         </span>
       </div>
-      {event.body && <CommentBubble body={event.body} />}
+      <CommentBody event={event} prUrl={prUrl} timeline />
     </div>
-  );
-}
-
-function CommentBubble({ body }: { body: string }) {
-  const cleaned = stripRawHtml(body);
-  if (cleaned.length === 0) return null;
-  return (
-    <div
-      style={{
-        marginTop: 6,
-        padding: '8px 10px',
-        background: 'var(--bg-2)',
-        border: '1px solid var(--line-1)',
-        borderRadius: 5,
-        fontSize: 12,
-        color: 'var(--fg-1)',
-        lineHeight: 1.5,
-        wordBreak: 'break-word',
-      }}
-    >
-      <CommentMarkdown body={cleaned} />
-    </div>
-  );
-}
-
-/**
- * Render a GitHub comment body as styled Markdown.
- * react-markdown v10 leaves raw HTML as text by default, so we strip
- * HTML comments (bot markers like `<!-- BUGBOT_REVIEW -->`) and tags
- * (like `<picture>` / `<img>` badges) before handing off to the
- * renderer. Markdown links, images, code, etc. still work.
- */
-function stripRawHtml(body: string): string {
-  return body
-    .replace(/<!--[\s\S]*?-->/g, '') // comments, including multi-line
-    .replace(/<\/?[a-zA-Z][^>]*>/g, '') // tags
-    .replace(/\n{3,}/g, '\n\n') // collapse blank runs left by stripped blocks
-    .trim();
-}
-
-function CommentMarkdown({ body }: { body: string }) {
-  return (
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      components={{
-        p: ({ children }) => (
-          <p style={{ margin: '0 0 6px 0' }}>{children}</p>
-        ),
-        a: ({ children, href }) => (
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{ color: 'var(--accent)' }}
-          >
-            {children}
-          </a>
-        ),
-        ul: ({ children }) => (
-          <ul style={{ margin: '0 0 6px 0', paddingLeft: 20 }}>{children}</ul>
-        ),
-        ol: ({ children }) => (
-          <ol style={{ margin: '0 0 6px 0', paddingLeft: 20 }}>{children}</ol>
-        ),
-        li: ({ children }) => (
-          <li style={{ margin: '2px 0' }}>{children}</li>
-        ),
-        blockquote: ({ children }) => (
-          <blockquote
-            style={{
-              // Reset browser default 40px indent — drawer's narrow.
-              margin: '4px 0',
-              padding: '2px 0 2px 10px',
-              borderLeft: '3px solid var(--line-3)',
-              color: 'var(--fg-2)',
-            }}
-          >
-            {children}
-          </blockquote>
-        ),
-        code: ({ className, children, ...rest }) => {
-          const isBlock = /language-/.test(className ?? '');
-          return (
-            <code
-              className={className}
-              style={{
-                fontFamily: 'var(--font-mono)',
-                fontSize: 11,
-                background: isBlock ? 'transparent' : 'var(--bg-3)',
-                padding: isBlock ? 0 : '1px 4px',
-                borderRadius: 3,
-              }}
-              {...rest}
-            >
-              {children}
-            </code>
-          );
-        },
-        pre: ({ children }) => (
-          <pre
-            style={{
-              margin: '6px 0',
-              padding: '8px 10px',
-              background: 'var(--bg-3)',
-              border: '1px solid var(--line-1)',
-              borderRadius: 5,
-              overflow: 'auto',
-              fontSize: 11,
-              lineHeight: 1.5,
-            }}
-          >
-            {children}
-          </pre>
-        ),
-        img: ({ src, alt }) => (
-          <img
-            src={src}
-            alt={alt ?? ''}
-            style={{
-              maxWidth: '100%',
-              borderRadius: 4,
-              margin: '4px 0',
-            }}
-          />
-        ),
-        h1: ({ children }) => (
-          <h3 style={{ margin: '8px 0 4px 0', fontSize: 13 }}>{children}</h3>
-        ),
-        h2: ({ children }) => (
-          <h3 style={{ margin: '8px 0 4px 0', fontSize: 13 }}>{children}</h3>
-        ),
-        h3: ({ children }) => (
-          <h3 style={{ margin: '8px 0 4px 0', fontSize: 12.5 }}>{children}</h3>
-        ),
-        table: ({ children }) => (
-          <div style={{ overflowX: 'auto', margin: '4px 0' }}>
-            <table
-              style={{
-                borderCollapse: 'collapse',
-                fontSize: 11,
-              }}
-            >
-              {children}
-            </table>
-          </div>
-        ),
-        th: ({ children }) => (
-          <th
-            style={{
-              border: '1px solid var(--line-2)',
-              padding: '4px 6px',
-              textAlign: 'left',
-              background: 'var(--bg-3)',
-            }}
-          >
-            {children}
-          </th>
-        ),
-        td: ({ children }) => (
-          <td
-            style={{
-              border: '1px solid var(--line-2)',
-              padding: '4px 6px',
-            }}
-          >
-            {children}
-          </td>
-        ),
-        hr: () => (
-          <hr
-            style={{
-              border: 'none',
-              borderTop: '1px solid var(--line-2)',
-              margin: '6px 0',
-            }}
-          />
-        ),
-      }}
-    >
-      {body}
-    </ReactMarkdown>
   );
 }
 
