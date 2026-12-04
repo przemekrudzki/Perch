@@ -6,6 +6,7 @@ const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ['j'], label: 'Select next PR' },
   { keys: ['k'], label: 'Select previous PR' },
   { keys: ['↵'], label: 'Open selected PR on GitHub' },
+  { keys: ['s'], label: 'Open selected PR sandbox (Kritik)' },
   { keys: ['e'], label: 'Toggle detail drawer' },
   { keys: ['/'], label: 'Focus filter' },
   { keys: ['r'], label: 'Refresh now' },

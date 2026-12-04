@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { Bucket } from '../types/dashboard';
 import { flattenForNav } from '../lib/bucketing';
+import { sandboxUrl } from '../lib/sandbox';
 import { useUIStore } from '../store';
 
 interface Options {
@@ -138,6 +139,15 @@ export function useKeyboardNav({ buckets, onRefresh }: Options): void {
           const idx = currentIndex();
           if (idx >= 0) {
             window.open(flatList[idx]!.url, '_blank', 'noopener,noreferrer');
+            e.preventDefault();
+          }
+          break;
+        }
+        case 's': {
+          const pr = flatList[currentIndex()];
+          const url = pr ? sandboxUrl(pr) : null;
+          if (url) {
+            window.open(url, '_blank', 'noopener,noreferrer');
             e.preventDefault();
           }
           break;

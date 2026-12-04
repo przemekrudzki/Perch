@@ -2,6 +2,8 @@ import { PipelineChip } from './PipelineChecks';
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import { formatDistanceToNowStrict } from 'date-fns';
 import type { DashboardPR, DashboardReviewer } from '../types/dashboard';
+import { Globe } from 'lucide-react';
+import { sandboxUrl } from '../lib/sandbox';
 import {
   ApprovalChip,
   ConflictChip,
@@ -91,6 +93,7 @@ export function PRRow({
     outline: 'none',
   };
 
+  const sandbox = sandboxUrl(pr);
   const labels = pr.labels.slice(0, 2);
   const extraLabels = pr.labels.length - labels.length;
 
@@ -229,6 +232,21 @@ export function PRRow({
           />
         </Tooltip>
         <PipelineChip pr={pr} />
+        {sandbox && (
+          <a
+            href={sandbox}
+            target="_blank"
+            rel="noreferrer"
+            title={sandbox}
+            aria-label="Open sandbox"
+            onClick={(e) => e.stopPropagation()}
+            onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--accent)')}
+            onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--fg-3)')}
+            style={{ display: 'inline-flex', color: 'var(--fg-3)' }}
+          >
+            <Globe size={13} aria-hidden="true" />
+          </a>
+        )}
         {!pr.isMerged && pr.mergeable === 'CONFLICTING' && (
           <ConflictChip baseRefName={pr.baseRefName} />
         )}
