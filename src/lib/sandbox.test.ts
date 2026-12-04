@@ -48,7 +48,10 @@ describe('sandboxUrl', () => {
   });
 });
 
-function run(job: Partial<PipelineJob> | null): PipelineRun[] {
+function run(
+  job: Partial<PipelineJob> | null,
+  runStatus = 'completed'
+): PipelineRun[] {
   const jobs: PipelineJob[] = [
     {
       id: 1,
@@ -78,21 +81,30 @@ function run(job: Partial<PipelineJob> | null): PipelineRun[] {
       id: 9,
       name: 'CI/CD',
       workflow_id: 1,
-      status: 'completed',
-      conclusion: 'success',
+      status: runStatus,
+      conclusion: runStatus === 'completed' ? 'success' : null,
       html_url: 'https://github.com/kritikio/kritik/actions/runs/9',
       jobs,
     },
   ];
 }
 
-const WED_NOON = Date.parse('2026-12-02T12:00:00-08:00');
+// Fixtures stay before 2026-11-01: newer tzdata puts BC on permanent UTC-7
+// from then, so later dates would make expectations depend on the runtime.
+const WED_NOON = Date.parse('2026-10-14T12:00:00-07:00');
 const minutesBefore = (now: number, m: number) =>
   new Date(now - m * 60_000).toISOString();
 
 describe('sandboxStatus', () => {
   it('is unknown while CI data has not loaded', () => {
     expect(sandboxStatus(undefined, WED_NOON)).toBeNull();
+  });
+
+  it('is deploying while the run is in progress and the deploy job is not queued yet', () => {
+    expect(sandboxStatus(run(null, 'in_progress'), WED_NOON)).toEqual({
+      kind: 'deploying',
+      minutesLeft: null,
+    });
   });
 
   it('is not deployed when the run has no deploy-to-sandbox job', () => {
@@ -127,20 +139,20 @@ describe('sandboxStatus', () => {
     ).toEqual({ kind: 'live' });
   });
 
-  it('is stopped when the Friday 7pm shutdown passed since the deploy', () => {
+  it('is stopped when the nightly 7pm shutdown passed since the deploy', () => {
     expect(
       sandboxStatus(
-        run({ completed_at: '2026-12-04T18:00:00-08:00' }),
-        Date.parse('2026-12-05T10:00:00-08:00')
+        run({ completed_at: '2026-10-13T10:00:00-07:00' }),
+        Date.parse('2026-10-14T09:00:00-07:00')
       )
     ).toEqual({ kind: 'stopped' });
   });
 
-  it('is live when deployed after the Friday shutdown', () => {
+  it('is live when deployed after last night\'s shutdown', () => {
     expect(
       sandboxStatus(
-        run({ completed_at: '2026-12-04T19:30:00-08:00' }),
-        Date.parse('2026-12-05T10:00:00-08:00')
+        run({ completed_at: '2026-10-13T19:30:00-07:00' }),
+        Date.parse('2026-10-14T09:00:00-07:00')
       )
     ).toEqual({ kind: 'live' });
   });
@@ -154,15 +166,21 @@ describe('sandboxStatus', () => {
 });
 
 describe('lastShutdownBefore', () => {
-  it('finds the same Friday at 7pm PDT after the March DST change', () => {
-    expect(lastShutdownBefore(Date.parse('2026-03-13T20:00:00-07:00'))).toBe(
-      Date.parse('2026-03-13T19:00:00-07:00')
+  it('is today at 7pm once 7pm has passed', () => {
+    expect(lastShutdownBefore(Date.parse('2026-10-14T20:00:00-07:00'))).toBe(
+      Date.parse('2026-10-14T19:00:00-07:00')
     );
   });
 
-  it('finds the previous Friday (PDT) just before 7pm PST in November', () => {
-    expect(lastShutdownBefore(Date.parse('2026-11-06T18:59:00-08:00'))).toBe(
-      Date.parse('2026-10-30T19:00:00-07:00')
+  it('is yesterday at 7pm before 7pm today', () => {
+    expect(lastShutdownBefore(Date.parse('2026-10-14T18:59:00-07:00'))).toBe(
+      Date.parse('2026-10-13T19:00:00-07:00')
+    );
+  });
+
+  it('uses PST for the night before the March DST change', () => {
+    expect(lastShutdownBefore(Date.parse('2026-03-08T10:00:00-07:00'))).toBe(
+      Date.parse('2026-03-07T19:00:00-08:00')
     );
   });
 });

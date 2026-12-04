@@ -1184,7 +1184,7 @@ const SANDBOX_STATUS_STYLE: Record<
   live: { color: 'var(--ok)', label: 'Live', inline: null },
   stopped: {
     color: 'var(--fg-3)',
-    label: 'Stopped (weekly Friday shutdown); push or re-run CI',
+    label: 'Stopped (nightly 7pm PT shutdown); push or re-run CI',
     inline: 'Stopped',
   },
   failed: { color: 'var(--err)', label: 'Deploy failed', inline: 'Deploy failed' },

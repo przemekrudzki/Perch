@@ -28,18 +28,19 @@ export function sandboxUrl(
 export const SANDBOX_JOB_NAME = 'deploy-to-sandbox';
 /** CodeBuild + ECS rollout after the CI job hands off (kritik testing docs). */
 export const SANDBOX_DEPLOY_MINUTES = 15;
-/** Infra shuts every sandbox down Fridays at 7pm Vancouver time. */
+/**
+ * Infra scales every sandbox to zero nightly at 7pm Vancouver time
+ * (infrastructure sandbox-kritik/eventbridge.tf; its README still says Friday).
+ */
 const SHUTDOWN_TZ = 'America/Vancouver';
 const SHUTDOWN_HOUR = 19;
-const FRIDAY = 5;
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export type SandboxStatus =
   | { kind: 'not-deployed' }
   /** `minutesLeft` is null while the CI job itself is queued or running. */
   | { kind: 'deploying'; minutesLeft: number | null }
   | { kind: 'live' }
-  /** The weekly shutdown ran after the last deploy. */
+  /** The nightly shutdown ran after the last deploy. */
   | { kind: 'stopped' }
   | { kind: 'failed'; jobUrl: string };
 
@@ -58,12 +59,11 @@ function vancouverOffsetMinutes(at: number): number {
   return m[1] === '-' ? -minutes : minutes;
 }
 
-/** Epoch ms of the most recent Friday 19:00 Vancouver time at or before `now`. */
+/** Epoch ms of the most recent 19:00 Vancouver time at or before `now`. */
 export function lastShutdownBefore(now: number): number {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-US', {
       timeZone: SHUTDOWN_TZ,
-      weekday: 'short',
       year: 'numeric',
       month: 'numeric',
       day: 'numeric',
@@ -73,8 +73,7 @@ export function lastShutdownBefore(now: number): number {
       .formatToParts(now)
       .map((p) => [p.type, p.value])
   );
-  let back = (WEEKDAYS.indexOf(parts.weekday!) - FRIDAY + 7) % 7;
-  if (back === 0 && Number(parts.hour) < SHUTDOWN_HOUR) back = 7;
+  const back = Number(parts.hour) < SHUTDOWN_HOUR ? 1 : 0;
   // 19:00 local expressed as if it were UTC, then shifted by the zone offset.
   const wallClock = Date.UTC(
     Number(parts.year),
@@ -99,6 +98,10 @@ export function sandboxStatus(
     .flatMap((run) => run.jobs)
     .find((candidate) => candidate.name === SANDBOX_JOB_NAME);
   if (job?.conclusion === 'failure') return { kind: 'failed', jobUrl: job.html_url };
+  // GitHub only lists a `needs:` job once it is queued, so a fresh push or
+  // re-run has no deploy job yet while `build` is still going.
+  if (!job && runs.some((run) => run.status !== 'completed'))
+    return { kind: 'deploying', minutesLeft: null };
   if (!job || job.conclusion === 'skipped' || job.conclusion === 'cancelled')
     return { kind: 'not-deployed' };
   if (job.status !== 'completed') return { kind: 'deploying', minutesLeft: null };
