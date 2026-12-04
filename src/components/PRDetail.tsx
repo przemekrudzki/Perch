@@ -39,6 +39,8 @@ import { useMergePullRequest } from '../hooks/useMergePullRequest';
 import { isEditableTarget } from '../hooks/useKeyboardNav';
 import { isReadyToMerge } from '../lib/bucketing';
 import { jiraTicketUrl } from '../lib/jira';
+import { sandboxStatus, sandboxUrl, type SandboxStatus } from '../lib/sandbox';
+import { usePipeline } from '../hooks/usePipeline';
 import { reviewActionEnabled, type ReviewEvent } from '../lib/reviewActions';
 import { DIFF_FONT_MAX, DIFF_FONT_MIN, redactToken } from '../lib/storage';
 import { useUIStore } from '../store';
@@ -670,7 +672,7 @@ function PRInfoBlock({
 
       <BranchLine head={pr.headRefName} base={pr.baseRefName} />
 
-      <PRUrlLine url={pr.url} jiraTicketKey={pr.jiraTicketKey} />
+      <PRUrlLine pr={pr} />
 
       {pr.labels.length > 0 && (
         <div style={{ marginTop: 10, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -1069,13 +1071,9 @@ function BranchLine({ head, base }: { head: string; base: string }) {
   );
 }
 
-function PRUrlLine({
-  url,
-  jiraTicketKey,
-}: {
-  url: string;
-  jiraTicketKey: string | null;
-}) {
+function PRUrlLine({ pr }: { pr: DashboardPR }) {
+  const { url, jiraTicketKey } = pr;
+  const sandbox = sandboxUrl(pr);
   const [copied, setCopied] = useState<'github' | 'jira' | null>(null);
   const jiraUrl = jiraTicketKey ? jiraTicketUrl(jiraTicketKey) : null;
 
@@ -1171,7 +1169,120 @@ function PRUrlLine({
           />
         </span>
       )}
+
+      {sandbox && <SandboxLink pr={pr} url={sandbox} />}
     </div>
+  );
+}
+
+const SANDBOX_STATUS_STYLE: Record<
+  SandboxStatus['kind'],
+  { color: string; label: string; inline: string | null }
+> = {
+  'not-deployed': { color: 'var(--fg-3)', label: 'Not deployed', inline: null },
+  deploying: { color: 'var(--warn)', label: 'Deploying', inline: 'Deploying' },
+  live: { color: 'var(--ok)', label: 'Live', inline: null },
+  stopped: {
+    color: 'var(--fg-3)',
+    label: 'Stopped (weekly Friday shutdown); push or re-run CI',
+    inline: 'Stopped',
+  },
+  failed: { color: 'var(--err)', label: 'Deploy failed', inline: 'Deploy failed' },
+};
+
+function sandboxStatusLabel(status: SandboxStatus): string {
+  if (status.kind === 'deploying' && status.minutesLeft !== null)
+    return `Deploying · ~${status.minutesLeft}m`;
+  return SANDBOX_STATUS_STYLE[status.kind].label;
+}
+
+/** Only mounted for Kritik PRs, so other repos never fetch CI jobs for this. */
+function SandboxLink({ pr, url }: { pr: DashboardPR; url: string }) {
+  const [copied, setCopied] = useState(false);
+  const pipeline = usePipeline(pr, true);
+  const status = sandboxStatus(pipeline.data);
+  const style = status ? SANDBOX_STATUS_STYLE[status.kind] : null;
+  const label = status ? sandboxStatusLabel(status) : null;
+  const title = label
+    ? `${label} — estimated from the deploy-to-sandbox CI job`
+    : undefined;
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1200);
+    } catch {
+      /* ignore — clipboard may be blocked in some contexts */
+    }
+  }
+
+  const dot = style && (
+    <span
+      aria-hidden="true"
+      style={{
+        width: 6,
+        height: 6,
+        borderRadius: '50%',
+        background: style.color,
+        flexShrink: 0,
+      }}
+    />
+  );
+
+  return (
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 6,
+        flexShrink: 0,
+      }}
+    >
+      <span aria-hidden="true" style={{ color: 'var(--fg-3)' }}>
+        ·
+      </span>
+      {status?.kind === 'failed' ? (
+        <a
+          href={status.jobUrl}
+          target="_blank"
+          rel="noreferrer"
+          title={title}
+          aria-label="Open the failed deploy-to-sandbox job"
+          style={{ display: 'inline-flex' }}
+        >
+          {dot}
+        </a>
+      ) : (
+        dot && (
+          <span title={title} style={{ display: 'inline-flex' }}>
+            {dot}
+          </span>
+        )
+      )}
+      <a
+        href={url}
+        target="_blank"
+        rel="noreferrer"
+        title={title ? `${url}\n${title}` : url}
+        style={{
+          color: 'var(--accent)',
+          textDecoration: 'none',
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 4,
+        }}
+      >
+        Sandbox
+        <ExternalLink size={10} aria-hidden="true" />
+      </a>
+      {status && style?.inline && (
+        <span title={title} style={{ color: 'var(--fg-3)' }}>
+          {status.kind === 'deploying' ? label : style.inline}
+        </span>
+      )}
+      <LinkCopyButton copied={copied} label="Sandbox URL" onClick={() => void copy()} />
+    </span>
   );
 }
 
