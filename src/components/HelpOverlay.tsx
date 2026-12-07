@@ -9,6 +9,7 @@ const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ['s'], label: 'Open selected PR sandbox (Kritik)' },
   { keys: ['e'], label: 'Toggle detail drawer' },
   { keys: ['/'], label: 'Focus filter' },
+  { keys: ['d'], label: 'Toggle draft PRs' },
   { keys: ['r'], label: 'Refresh now' },
   { keys: [','], label: 'Open settings' },
   { keys: ['?'], label: 'Toggle this help' },

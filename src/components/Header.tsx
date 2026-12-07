@@ -24,6 +24,9 @@ interface HeaderProps {
   viewerAvatarUrl?: string;
   authorFilter: DashboardUser | null;
   onClearAuthorFilter: () => void;
+  hideDrafts: boolean;
+  hiddenDraftCount: number;
+  onToggleHideDrafts: () => void;
 }
 
 export function Header({
@@ -36,6 +39,9 @@ export function Header({
   viewerAvatarUrl,
   authorFilter,
   onClearAuthorFilter,
+  hideDrafts,
+  hiddenDraftCount,
+  onToggleHideDrafts,
 }: HeaderProps) {
   const searchQuery = useUIStore((s) => s.searchQuery);
   const setSearchQuery = useUIStore((s) => s.setSearchQuery);
@@ -207,6 +213,72 @@ export function Header({
           </ScopeBtn>
         </div>
       )}
+
+      <button
+        type="button"
+        aria-pressed={hideDrafts}
+        onClick={(e) => {
+          (e.currentTarget as HTMLButtonElement).blur();
+          onToggleHideDrafts();
+        }}
+        onKeyDown={(e) => e.stopPropagation()}
+        title={
+          hideDrafts
+            ? hiddenDraftCount > 0
+              ? `${hiddenDraftCount} draft${hiddenDraftCount === 1 ? '' : 's'} hidden — click to show drafts (d)`
+              : 'Hiding draft pull requests — click to show drafts (d)'
+            : 'Hide draft pull requests (d)'
+        }
+        style={{
+          height: 28,
+          padding: '0 9px',
+          borderRadius: 6,
+          border: hideDrafts
+            ? '1px solid var(--info-line)'
+            : '1px solid var(--line-1)',
+          background: hideDrafts ? 'var(--info-bg)' : 'var(--bg-2)',
+          color: hideDrafts ? 'var(--info)' : 'var(--fg-2)',
+          fontSize: 11.5,
+          fontWeight: 500,
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 6,
+          cursor: 'pointer',
+          flexShrink: 0,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden>
+          <circle
+            cx="4"
+            cy="4"
+            r="2.5"
+            stroke="currentColor"
+            strokeWidth="1.2"
+            fill="none"
+          />
+        </svg>
+        {hideDrafts ? (
+          <>
+            <span>Drafts hidden</span>
+            {hiddenDraftCount > 0 && (
+              <>
+                <span aria-hidden style={{ opacity: 0.6 }}>
+                  ·
+                </span>
+                <span
+                  className="mono num"
+                  style={{ color: 'var(--fg-0)', fontSize: 11 }}
+                >
+                  {hiddenDraftCount}
+                </span>
+              </>
+            )}
+          </>
+        ) : (
+          <span>Hide drafts</span>
+        )}
+      </button>
 
       <span style={{ flex: 1 }} />
 

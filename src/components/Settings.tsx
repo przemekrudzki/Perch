@@ -378,6 +378,7 @@ export function Settings({ rateLimit }: Props) {
             <ShortcutRow keys={['↵']} label="Open selected PR on GitHub" />
             <ShortcutRow keys={['e']} label="Toggle detail drawer" />
             <ShortcutRow keys={['/']} label="Focus filter" />
+            <ShortcutRow keys={['d']} label="Toggle draft PRs" />
             <ShortcutRow keys={['r']} label="Manual refresh" />
             <ShortcutRow keys={[',']} label="Open settings" />
             <ShortcutRow keys={['?']} label="Toggle shortcut help" />

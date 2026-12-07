@@ -106,3 +106,53 @@ describe('commit sort preference', () => {
     expect(storage.getCommitSortOrder()).toBe('newest');
   });
 });
+
+describe('hide drafts preference', () => {
+  const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+
+  afterEach(() => {
+    if (originalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', originalStorage);
+    } else {
+      delete (globalThis as { localStorage?: Storage }).localStorage;
+    }
+  });
+
+  function stubStorage(initial?: string): Map<string, string> {
+    const values = new Map<string, string>();
+    if (initial != null) values.set('perch.hideDrafts', initial);
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+        removeItem: (key: string) => values.delete(key),
+        clear: () => values.clear(),
+        key: (index: number) => Array.from(values.keys())[index] ?? null,
+        get length() {
+          return values.size;
+        },
+      } satisfies Storage,
+    });
+    return values;
+  }
+
+  it('defaults missing and malformed values to false', () => {
+    stubStorage();
+    expect(storage.getHideDrafts()).toBe(false);
+
+    stubStorage('yes');
+    expect(storage.getHideDrafts()).toBe(false);
+  });
+
+  it('persists and restores true and false', () => {
+    const values = stubStorage();
+    storage.setHideDrafts(true);
+    expect(values.get('perch.hideDrafts')).toBe('true');
+    expect(storage.getHideDrafts()).toBe(true);
+
+    storage.setHideDrafts(false);
+    expect(values.get('perch.hideDrafts')).toBe('false');
+    expect(storage.getHideDrafts()).toBe(false);
+  });
+});

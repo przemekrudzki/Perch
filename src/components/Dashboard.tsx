@@ -36,6 +36,9 @@ export function Dashboard() {
   const setAuthorFilter = useUIStore((s) => s.setAuthorFilter);
   const repoFilter = useUIStore((s) => s.repoFilter);
   const setRepoFilter = useUIStore((s) => s.setRepoFilter);
+  const hideDrafts = useUIStore((s) => s.hideDrafts);
+  const setHideDrafts = useUIStore((s) => s.setHideDrafts);
+  const toggleHideDrafts = useUIStore((s) => s.toggleHideDrafts);
   const notificationsEnabled = useUIStore((s) => s.notificationsEnabled);
 
   const query = usePRs({ token, scope, orgs, notificationsEnabled });
@@ -51,16 +54,34 @@ export function Dashboard() {
     ? formatDistanceToNowStrict(new Date(query.data.fetchedAt)) + ' ago'
     : '—';
 
-  const filtered = useMemo<DashboardPR[]>(() => {
+  const filteredWithoutDraftToggle = useMemo<DashboardPR[]>(() => {
     if (!query.data) return [];
     return filterPRs(query.data.prs, {
       query: searchQuery,
       repoNameWithOwner: repoFilter,
       authorLogin: authorFilter?.login ?? null,
+      hideDrafts: false,
     });
   }, [query.data, searchQuery, authorFilter, repoFilter]);
 
-  const hasActiveFilter = Boolean(searchQuery.trim() || authorFilter || repoFilter);
+  const filtered = useMemo<DashboardPR[]>(
+    () =>
+      hideDrafts
+        ? filteredWithoutDraftToggle.filter((p) => !p.isDraft)
+        : filteredWithoutDraftToggle,
+    [filteredWithoutDraftToggle, hideDrafts]
+  );
+
+  const hiddenDraftCount = useMemo(
+    () =>
+      filteredWithoutDraftToggle.filter((p) => !p.isMerged && p.isDraft).length,
+    [filteredWithoutDraftToggle]
+  );
+
+  const hasTransientFilter = Boolean(
+    searchQuery.trim() || authorFilter || repoFilter
+  );
+  const hasActiveFilter = hasTransientFilter || hideDrafts;
 
   const buckets = useMemo(
     () => (hasActiveFilter ? bucketize(filtered) : query.data?.buckets ?? []),
@@ -207,6 +228,9 @@ export function Dashboard() {
           viewerAvatarUrl={query.data?.viewer.avatarUrl}
           authorFilter={authorFilter}
           onClearAuthorFilter={() => setAuthorFilter(null)}
+          hideDrafts={hideDrafts}
+          hiddenDraftCount={hiddenDraftCount}
+          onToggleHideDrafts={toggleHideDrafts}
         />
 
         {query.data && <HeadlineBand buckets={buckets} />}
@@ -253,18 +277,22 @@ export function Dashboard() {
           {query.isLoading && <LoadingSkeleton />}
           {!query.isLoading && query.data && (
             <>
-              {filtered.length === 0 && !hasActiveFilter ? (
+              {query.data.prs.length === 0 ? (
                 <AllCaughtUp />
-              ) : filtered.length === 0 && hasActiveFilter ? (
+              ) : filtered.length === 0 ? (
                 <NoFilterMatches
                   repoFilter={repoFilter}
                   authorLogin={authorFilter?.login ?? null}
                   hasSearch={Boolean(searchQuery.trim())}
+                  hasTransientFilter={hasTransientFilter}
+                  hideDrafts={hideDrafts}
+                  hiddenDraftCount={hiddenDraftCount}
                   onClear={() => {
                     setAuthorFilter(null);
                     setSearchQuery('');
                     setRepoFilter(null);
                   }}
+                  onShowDrafts={() => setHideDrafts(false)}
                 />
               ) : (
                 buckets.map((bucket) => (
@@ -318,20 +346,47 @@ function NoFilterMatches({
   repoFilter,
   authorLogin,
   hasSearch,
+  hasTransientFilter,
+  hideDrafts,
+  hiddenDraftCount,
   onClear,
+  onShowDrafts,
 }: {
   repoFilter: string | null;
   authorLogin: string | null;
   hasSearch: boolean;
+  hasTransientFilter: boolean;
+  hideDrafts: boolean;
+  hiddenDraftCount: number;
   onClear: () => void;
+  onShowDrafts: () => void;
 }) {
-  const description = repoFilter
+  const baseDescription = !hasTransientFilter && hideDrafts
+    ? 'All open PRs are drafts.'
+    : repoFilter
     ? `No PRs in ${repoFilter} match the current filters.`
     : authorLogin
     ? hasSearch
       ? `No PRs by @${authorLogin} match this search.`
       : `No PRs by @${authorLogin} are in the current Team result.`
     : 'No PRs match this search.';
+
+  const draftSuffix =
+    hasTransientFilter && hideDrafts && hiddenDraftCount > 0
+      ? ` (${hiddenDraftCount} draft${hiddenDraftCount === 1 ? '' : 's'} hidden)`
+      : '';
+  const description = `${baseDescription}${draftSuffix}`;
+
+  const buttonStyle = {
+    height: 28,
+    padding: '0 10px',
+    border: '1px solid var(--line-2)',
+    borderRadius: 6,
+    background: 'var(--bg-2)',
+    color: 'var(--fg-1)',
+    cursor: 'pointer',
+    fontSize: 11.5,
+  } as const;
 
   return (
     <div
@@ -347,22 +402,18 @@ function NoFilterMatches({
       }}
     >
       <span style={{ fontSize: 13 }}>{description}</span>
-      <button
-        type="button"
-        onClick={onClear}
-        style={{
-          height: 28,
-          padding: '0 10px',
-          border: '1px solid var(--line-2)',
-          borderRadius: 6,
-          background: 'var(--bg-2)',
-          color: 'var(--fg-1)',
-          cursor: 'pointer',
-          fontSize: 11.5,
-        }}
-      >
-        Clear filters
-      </button>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        {hasTransientFilter && (
+          <button type="button" onClick={onClear} style={buttonStyle}>
+            Clear filters
+          </button>
+        )}
+        {hideDrafts && (!hasTransientFilter || hiddenDraftCount > 0) && (
+          <button type="button" onClick={onShowDrafts} style={buttonStyle}>
+            Show drafts
+          </button>
+        )}
+      </div>
     </div>
   );
 }

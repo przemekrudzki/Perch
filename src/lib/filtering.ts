@@ -4,21 +4,28 @@ export interface PRFilters {
   query: string;
   authorLogin: string | null;
   repoNameWithOwner?: string | null;
+  hideDrafts?: boolean;
 }
 
 /** Apply the dashboard's composable, client-side view filters. */
 export function filterPRs(
   prs: readonly DashboardPR[],
-  { query, authorLogin, repoNameWithOwner }: PRFilters
+  { query, authorLogin, repoNameWithOwner, hideDrafts = false }: PRFilters
 ): DashboardPR[] {
   const normalizedQuery = query.trim().toLowerCase();
   const normalizedAuthor = authorLogin?.trim().toLowerCase() || null;
 
   const normalizedRepo = repoNameWithOwner?.trim().toLowerCase() || null;
 
-  if (!normalizedQuery && !normalizedAuthor && !normalizedRepo) return [...prs];
+  if (!normalizedQuery && !normalizedAuthor && !normalizedRepo && !hideDrafts) {
+    return [...prs];
+  }
 
   return prs.filter((pr) => {
+    if (hideDrafts && pr.isDraft) {
+      return false;
+    }
+
     if (normalizedRepo && pr.repoNameWithOwner.toLowerCase() !== normalizedRepo) {
       return false;
     }

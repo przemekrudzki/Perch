@@ -14,10 +14,11 @@ export function Sidebar({
 }: SidebarProps) {
   const repoFilter = useUIStore((s) => s.repoFilter);
   const setRepoFilter = useUIStore((s) => s.setRepoFilter);
+  const hideDrafts = useUIStore((s) => s.hideDrafts);
 
   // Exclude merged PRs from counts — Inbox/My PRs/Reviewing/repo
   // tallies are about *open* work, not historical activity.
-  const open = prs.filter((p) => !p.isMerged);
+  const open = prs.filter((p) => !p.isMerged && (!hideDrafts || !p.isDraft));
   const mine = open.filter((p) => p.viewerIsAuthor);
   const reviewing = open.filter((p) => !p.viewerIsAuthor);
 

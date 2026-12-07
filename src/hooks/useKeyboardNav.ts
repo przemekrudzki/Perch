@@ -28,6 +28,7 @@ export function isEditableTarget(target: EventTarget | null): boolean {
  * - enter: open selected PR in a new tab
  * - e: open detail drawer for selected PR
  * - /: focus search
+ * - d: toggle draft PRs
  * - ?: toggle shortcut help
  * - escape: close drawer / help
  * - r: manual refresh
@@ -41,6 +42,7 @@ export function useKeyboardNav({ buckets, onRefresh }: Options): void {
   const setHelpOpen = useUIStore((s) => s.setHelpOpen);
   const settingsOpen = useUIStore((s) => s.settingsOpen);
   const setSettingsOpen = useUIStore((s) => s.setSettingsOpen);
+  const toggleHideDrafts = useUIStore((s) => s.toggleHideDrafts);
   const collapsedBuckets = useUIStore((s) => s.collapsedBuckets);
 
   useEffect(() => {
@@ -159,6 +161,12 @@ export function useKeyboardNav({ buckets, onRefresh }: Options): void {
           }
           break;
         }
+        case 'd': {
+          if (detailOpen || settingsOpen || helpOpen) return;
+          toggleHideDrafts();
+          e.preventDefault();
+          break;
+        }
         case 'r': {
           onRefresh();
           e.preventDefault();
@@ -187,6 +195,7 @@ export function useKeyboardNav({ buckets, onRefresh }: Options): void {
     setHelpOpen,
     settingsOpen,
     setSettingsOpen,
+    toggleHideDrafts,
     onRefresh,
   ]);
 }

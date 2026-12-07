@@ -16,6 +16,7 @@ interface UIState {
   searchQuery: string;
   authorFilter: DashboardUser | null;
   repoFilter: string | null;
+  hideDrafts: boolean;
   collapsedBuckets: Set<string>;
   notificationsEnabled: boolean;
   /** Modal escapes its 1100x900 cap. Persisted — big-diff readers stay big. */
@@ -39,6 +40,8 @@ interface UIState {
   setSearchQuery: (q: string) => void;
   setAuthorFilter: (author: DashboardUser | null) => void;
   setRepoFilter: (repo: string | null) => void;
+  setHideDrafts: (hide: boolean) => void;
+  toggleHideDrafts: () => void;
   toggleBucket: (id: string) => void;
   setNotificationsEnabled: (enabled: boolean) => void;
   toggleDiffMaximized: () => void;
@@ -60,6 +63,7 @@ export const useUIStore = create<UIState>((set) => ({
   searchQuery: '',
   authorFilter: null,
   repoFilter: null,
+  hideDrafts: storage.getHideDrafts(),
   notificationsEnabled: storage.getNotifications(),
   diffMaximized: storage.getDiffMaximized(),
   diffFontSize: storage.getDiffFontSize(),
@@ -131,6 +135,16 @@ export const useUIStore = create<UIState>((set) => ({
   setSearchQuery: (q) => set({ searchQuery: q }),
   setAuthorFilter: (authorFilter) => set({ authorFilter }),
   setRepoFilter: (repoFilter) => set({ repoFilter }),
+  setHideDrafts: (hideDrafts) => {
+    storage.setHideDrafts(hideDrafts);
+    set({ hideDrafts });
+  },
+  toggleHideDrafts: () =>
+    set((s) => {
+      const hideDrafts = !s.hideDrafts;
+      storage.setHideDrafts(hideDrafts);
+      return { hideDrafts };
+    }),
   toggleBucket: (id) =>
     set((s) => {
       const next = new Set(s.collapsedBuckets);

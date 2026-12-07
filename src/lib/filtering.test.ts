@@ -145,4 +145,69 @@ describe('filterPRs', () => {
   it('preserves all PRs when both filters are empty', () => {
     expect(filterPRs(prs, { query: '  ', authorLogin: null })).toEqual(prs);
   });
+
+  it('excludes both viewer-authored and teammate draft PRs when hideDrafts is true', () => {
+    const myDraft = makePR('my-draft', 'me', {
+      isDraft: true,
+      viewerIsAuthor: true,
+    });
+    const teammateDraft = makePR('teammate-draft', 'bob', {
+      isDraft: true,
+      viewerIsAuthor: false,
+    });
+    const mixed = [...prs, myDraft, teammateDraft];
+
+    expect(
+      filterPRs(mixed, { query: '', authorLogin: null, hideDrafts: true }).map(
+        (pr) => pr.id
+      )
+    ).toEqual(['alice-open', 'alice-merged', 'bob-open']);
+  });
+
+  it('preserves draft PRs when hideDrafts is false or omitted', () => {
+    const draft = makePR('draft', 'bob', { isDraft: true });
+    expect(filterPRs([alice, draft], { query: '', authorLogin: null })).toEqual([
+      alice,
+      draft,
+    ]);
+    expect(
+      filterPRs([alice, draft], {
+        query: '',
+        authorLogin: null,
+        hideDrafts: false,
+      })
+    ).toEqual([alice, draft]);
+  });
+
+  it('composes hideDrafts with query, authorLogin, and repoNameWithOwner', () => {
+    const bobDraft = makePR('bob-draft', 'bob', {
+      title: 'Fix the settings panel draft',
+      isDraft: true,
+      repoNameWithOwner: 'acme/perch',
+    });
+    const bobOtherRepo = makePR('bob-other', 'bob', {
+      title: 'Fix the settings panel',
+      isDraft: false,
+      repoNameWithOwner: 'acme/other',
+    });
+
+    expect(
+      filterPRs([...prs, bobDraft, bobOtherRepo], {
+        query: 'settings',
+        authorLogin: 'bob',
+        repoNameWithOwner: 'acme/perch',
+        hideDrafts: true,
+      })
+    ).toEqual([bob]);
+  });
+
+  it('preserves merged PRs when hideDrafts is true', () => {
+    expect(
+      filterPRs([aliceMerged], {
+        query: '',
+        authorLogin: null,
+        hideDrafts: true,
+      })
+    ).toEqual([aliceMerged]);
+  });
 });

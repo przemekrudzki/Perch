@@ -10,6 +10,7 @@ const DIFF_MAXIMIZED_KEY = 'perch.diff.maximized';
 const DIFF_FONT_SIZE_KEY = 'perch.diff.fontSize';
 const DIFF_RAIL_OPEN_KEY = 'perch.diff.railOpen';
 const COMMITS_SORT_ORDER_KEY = 'perch.commits.sortOrder';
+const HIDE_DRAFTS_KEY = 'perch.hideDrafts';
 
 export type Theme = 'dark' | 'light';
 export type Scope = 'inbox' | 'all';
@@ -137,6 +138,16 @@ export const storage = {
   },
   setCommitSortOrder(order: CommitSortOrder): void {
     localStorage.setItem(COMMITS_SORT_ORDER_KEY, order);
+  },
+  getHideDrafts(): boolean {
+    try {
+      return localStorage.getItem(HIDE_DRAFTS_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  },
+  setHideDrafts(hide: boolean): void {
+    localStorage.setItem(HIDE_DRAFTS_KEY, hide ? 'true' : 'false');
   },
 };
 
