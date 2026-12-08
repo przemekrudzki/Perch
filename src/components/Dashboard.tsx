@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { formatDistanceToNowStrict } from 'date-fns';
+import { Suspense, lazy, useCallback, useEffect, useMemo } from 'react';
 import { useUIStore } from '../store';
 import { usePRs } from '../hooks/usePRs';
 import { useKeyboardNav } from '../hooks/useKeyboardNav';
@@ -11,15 +10,22 @@ import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { HeadlineBand } from './HeadlineBand';
 import { BucketSection, EMPTY_TEXT } from './BucketSection';
-import { PRDetail } from './PRDetail';
-import { Settings } from './Settings';
-import { HelpOverlay } from './HelpOverlay';
 import { LoadingSkeleton } from './LoadingSkeleton';
 import { ErrorBanner } from './ErrorBanner';
 import { bucketize, flattenForNav } from '../lib/bucketing';
 import { describeGitHubError } from '../lib/polling';
 import { filterPRs } from '../lib/filtering';
-import type { DashboardPR, DashboardUser } from '../types/dashboard';
+import type { BucketId, DashboardPR, DashboardUser } from '../types/dashboard';
+
+const loadPRDetail = () =>
+  import('./PRDetail').then((m) => ({ default: m.PRDetail }));
+const PRDetail = lazy(loadPRDetail);
+const Settings = lazy(() =>
+  import('./Settings').then((m) => ({ default: m.Settings }))
+);
+const HelpOverlay = lazy(() =>
+  import('./HelpOverlay').then((m) => ({ default: m.HelpOverlay }))
+);
 
 export function Dashboard() {
   const token = useUIStore((s) => s.token);
@@ -32,6 +38,11 @@ export function Dashboard() {
   const setDetailOpen = useUIStore((s) => s.setDetailOpen);
   const searchQuery = useUIStore((s) => s.searchQuery);
   const setSearchQuery = useUIStore((s) => s.setSearchQuery);
+  const viewFilter = useUIStore((s) => s.viewFilter);
+  const setViewFilter = useUIStore((s) => s.setViewFilter);
+  const staleOnly = useUIStore((s) => s.staleOnly);
+  const setStaleOnly = useUIStore((s) => s.setStaleOnly);
+  const toggleStaleOnly = useUIStore((s) => s.toggleStaleOnly);
   const authorFilter = useUIStore((s) => s.authorFilter);
   const setAuthorFilter = useUIStore((s) => s.setAuthorFilter);
   const repoFilter = useUIStore((s) => s.repoFilter);
@@ -39,20 +50,34 @@ export function Dashboard() {
   const hideDrafts = useUIStore((s) => s.hideDrafts);
   const setHideDrafts = useUIStore((s) => s.setHideDrafts);
   const toggleHideDrafts = useUIStore((s) => s.toggleHideDrafts);
+  const settingsOpen = useUIStore((s) => s.settingsOpen);
+  const helpOpen = useUIStore((s) => s.helpOpen);
+  const collapsedBuckets = useUIStore((s) => s.collapsedBuckets);
+  const expandBucket = useUIStore((s) => s.expandBucket);
   const notificationsEnabled = useUIStore((s) => s.notificationsEnabled);
 
-  const query = usePRs({ token, scope, orgs, notificationsEnabled });
+  const mergedEnabled = !collapsedBuckets.has('merged') || notificationsEnabled;
+  const query = usePRs({
+    token,
+    scope,
+    orgs,
+    notificationsEnabled,
+    mergedEnabled,
+  });
 
-  // Keep a ticking "Xs ago" label without refetching constantly.
-  const [now, setNow] = useState(() => Date.now());
+  // Preload the PR detail drawer on idle so the first row click feels instant.
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 15_000);
-    return () => clearInterval(id);
+    const win = window as unknown as {
+      requestIdleCallback?: (cb: () => void) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (win.requestIdleCallback) {
+      const id = win.requestIdleCallback(() => void loadPRDetail());
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const id = window.setTimeout(() => void loadPRDetail(), 1_500);
+    return () => window.clearTimeout(id);
   }, []);
-
-  const lastUpdatedLabel = query.data
-    ? formatDistanceToNowStrict(new Date(query.data.fetchedAt)) + ' ago'
-    : '—';
 
   const filteredWithoutDraftToggle = useMemo<DashboardPR[]>(() => {
     if (!query.data) return [];
@@ -61,8 +86,10 @@ export function Dashboard() {
       repoNameWithOwner: repoFilter,
       authorLogin: authorFilter?.login ?? null,
       hideDrafts: false,
+      view: viewFilter,
+      staleOnly,
     });
-  }, [query.data, searchQuery, authorFilter, repoFilter]);
+  }, [query.data, searchQuery, authorFilter, repoFilter, viewFilter, staleOnly]);
 
   const filtered = useMemo<DashboardPR[]>(
     () =>
@@ -79,7 +106,11 @@ export function Dashboard() {
   );
 
   const hasTransientFilter = Boolean(
-    searchQuery.trim() || authorFilter || repoFilter
+    searchQuery.trim() ||
+      authorFilter ||
+      repoFilter ||
+      viewFilter !== 'inbox' ||
+      staleOnly
   );
   const hasActiveFilter = hasTransientFilter || hideDrafts;
 
@@ -113,7 +144,6 @@ export function Dashboard() {
   // The same flat list `useKeyboardNav` walks for j/k. Drives the
   // modal's prev/next chevrons + counter so they stay in lockstep
   // with keyboard nav (and vice-versa).
-  const collapsedBuckets = useUIStore((s) => s.collapsedBuckets);
   const navList = useMemo(
     () => flattenForNav(buckets, collapsedBuckets),
     [buckets, collapsedBuckets]
@@ -192,8 +222,21 @@ export function Dashboard() {
     ? /rate limit|403/i.test(query.error.message)
     : false;
 
-  // Suppress unused-now warning (reserved for future ticking UI needs).
-  void now;
+  const handleOpenPR = useCallback((url: string) => {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }, []);
+
+  const jumpToBucket = useCallback(
+    (bucketId: BucketId) => {
+      expandBucket(bucketId);
+      requestAnimationFrame(() => {
+        document
+          .getElementById(`bucket-section-${bucketId}`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    },
+    [expandBucket]
+  );
 
   return (
     <div
@@ -221,8 +264,12 @@ export function Dashboard() {
         <Header
           total={totalOpen}
           shownTotal={shownOpen}
-          lastUpdatedLabel={lastUpdatedLabel}
+          fetchedAt={query.data?.fetchedAt ?? null}
           refreshing={query.isFetching}
+          rateLimit={query.data?.rateLimit}
+          pollIntervalMs={query.pollIntervalMs}
+          rateLimited={isRateLimited}
+          hasError={Boolean(query.error || query.mergedError)}
           onRefresh={() => void query.refetch()}
           viewerLogin={query.data?.viewer.login ?? null}
           viewerAvatarUrl={query.data?.viewer.avatarUrl}
@@ -233,8 +280,14 @@ export function Dashboard() {
           onToggleHideDrafts={toggleHideDrafts}
         />
 
-        {query.data && <HeadlineBand buckets={buckets} />}
-        {query.mergedLoading && <div role="status" style={{ padding: 12, color: 'var(--fg-2)' }}>Loading recently merged PRs…</div>}
+        {query.data && (
+          <HeadlineBand
+            buckets={buckets}
+            staleOnly={staleOnly}
+            onToggleStale={toggleStaleOnly}
+            onJumpToBucket={jumpToBucket}
+          />
+        )}
         {query.mergedError && !(query.error && (isAuthError || isRateLimited)) && (() => {
           const info = describeGitHubError(query.mergedError, {
             token,
@@ -319,6 +372,8 @@ export function Dashboard() {
                     setAuthorFilter(null);
                     setSearchQuery('');
                     setRepoFilter(null);
+                    setViewFilter('inbox');
+                    setStaleOnly(false);
                   }}
                   onShowDrafts={() => setHideDrafts(false)}
                 />
@@ -330,13 +385,8 @@ export function Dashboard() {
                     selectedPRId={selectedPRId}
                     newIds={newIds}
                     newCommentDeltas={newCommentDeltas}
-                    onSelect={(id) => {
-                      setSelectedPRId(id);
-                      setDetailOpen(true);
-                    }}
-                    onOpen={(url) =>
-                      window.open(url, '_blank', 'noopener,noreferrer')
-                    }
+                    onSelect={openPR}
+                    onOpen={handleOpenPR}
                     authorFilterLogin={authorFilter?.login ?? null}
                     onAuthorFilter={
                       scope === 'all' && orgs.length > 0
@@ -344,6 +394,13 @@ export function Dashboard() {
                         : undefined
                     }
                     emptyText={EMPTY_TEXT[bucket.id]}
+                    lazyUnloaded={
+                      bucket.id === 'merged' && !query.hasMergedData
+                    }
+                    loading={
+                      bucket.id === 'merged' &&
+                      (query.mergedLoading || query.mergedFetching)
+                    }
                   />
                 ))
               )}
@@ -353,19 +410,29 @@ export function Dashboard() {
       </main>
 
       {detailOpen && selectedPR && (
-        <PRDetail
-          pr={selectedPR}
-          onClose={() => setDetailOpen(false)}
-          navIndex={navIndex}
-          navTotal={navList.length}
-          onNavigate={(id) => setSelectedPRId(id)}
-          prevId={prevNavId}
-          nextId={nextNavId}
-        />
+        <Suspense fallback={null}>
+          <PRDetail
+            pr={selectedPR}
+            onClose={() => setDetailOpen(false)}
+            navIndex={navIndex}
+            navTotal={navList.length}
+            onNavigate={(id) => setSelectedPRId(id)}
+            prevId={prevNavId}
+            nextId={nextNavId}
+          />
+        </Suspense>
       )}
 
-      <Settings rateLimit={query.data?.rateLimit} />
-      <HelpOverlay />
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <Settings rateLimit={query.data?.rateLimit} />
+        </Suspense>
+      )}
+      {helpOpen && (
+        <Suspense fallback={null}>
+          <HelpOverlay />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import {
 } from '@tanstack/react-query';
 import { setDraftState } from '../lib/github';
 import { useUIStore } from '../store';
+import { invalidateOpenDashboard, patchOpenDashboardPR } from './usePRs';
 
 export interface SetDraftStateVars {
   /** GraphQL node id of the PR — DashboardPR.id. */
@@ -14,10 +15,8 @@ export interface SetDraftStateVars {
 }
 
 /**
- * Flip a PR's draft state and refresh the dashboard on success. No
- * optimistic update: the refetch flips both the modal's DraftChip and
- * the PR's bucket (bucketOf reads isDraft when deciding "ready to
- * merge") without hand-maintained patches.
+ * Flip a PR's draft state, patch the open cache immediately, and refresh
+ * the open dashboard in the background.
  */
 export function useSetDraftState(): UseMutationResult<
   void,
@@ -32,8 +31,13 @@ export function useSetDraftState(): UseMutationResult<
       if (!token) throw new Error('Missing token');
       return setDraftState(token, pullRequestId, draft);
     },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    onSuccess: (_data, { pullRequestId, draft }) => {
+      patchOpenDashboardPR(
+        queryClient,
+        (pr) => pr.id === pullRequestId,
+        (pr) => ({ ...pr, isDraft: draft })
+      );
+      void invalidateOpenDashboard(queryClient);
     },
   });
 }

@@ -6,6 +6,7 @@ import {
 import { mergePullRequest } from '../lib/github';
 import { useUIStore } from '../store';
 import type { MergeMethod } from '../types/dashboard';
+import { patchOpenDashboardPR } from './usePRs';
 
 export interface MergePullRequestVars {
   /** GraphQL node id of the PR — DashboardPR.id. */
@@ -16,7 +17,7 @@ export interface MergePullRequestVars {
   mergeMethod: MergeMethod;
 }
 
-/** Merge a PR and refresh every dashboard scope on success. */
+/** Merge a PR, drop it from open cache immediately, and refresh every dashboard scope. */
 export function useMergePullRequest(): UseMutationResult<
   void,
   Error,
@@ -30,8 +31,13 @@ export function useMergePullRequest(): UseMutationResult<
       if (!token) throw new Error('Missing token');
       return mergePullRequest(token, pullRequestId, expectedHeadOid, mergeMethod);
     },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    onSuccess: (_data, { pullRequestId }) => {
+      patchOpenDashboardPR(
+        queryClient,
+        (pr) => pr.id === pullRequestId,
+        () => null
+      );
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 }

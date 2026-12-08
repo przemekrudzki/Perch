@@ -5,12 +5,16 @@ import type { DashboardPR } from '../types/dashboard';
 
 export function usePipeline(pr: DashboardPR, detail = false) {
   const token = useUIStore((s) => s.token);
+  const viewerInvolved =
+    pr.viewerIsAuthor ||
+    pr.viewerIsRequestedReviewer ||
+    pr.viewerReviewState !== 'none';
   return useQuery({
     queryKey: ['pipeline', token, pr.repoNameWithOwner, pr.headSha],
     enabled: Boolean(
       token &&
       pr.headSha &&
-      (detail || (!pr.isMerged && pr.ciStatus === 'pending')),
+      (detail || (viewerInvolved && !pr.isMerged && pr.ciStatus === 'pending')),
     ),
     queryFn: ({ signal }) =>
       fetchPipeline(token!, pr.repoNameWithOwner, pr.headSha, signal),

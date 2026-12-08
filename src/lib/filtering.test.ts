@@ -210,4 +210,71 @@ describe('filterPRs', () => {
       })
     ).toEqual([aliceMerged]);
   });
+
+  it('filters by sidebar view (inbox, mine, review)', () => {
+    const mine = makePR('mine', 'me', { viewerIsAuthor: true });
+    const review = makePR('review', 'bob', { viewerIsAuthor: false });
+    const mergedMine = makePR('merged-mine', 'me', {
+      viewerIsAuthor: true,
+      isMerged: true,
+      mergedAt: '2026-07-22T11:00:00Z',
+    });
+    const list = [mine, review, mergedMine];
+
+    expect(
+      filterPRs(list, { query: '', authorLogin: null, view: 'inbox' }).map(
+        (p) => p.id
+      )
+    ).toEqual(['mine', 'review', 'merged-mine']);
+    expect(
+      filterPRs(list, { query: '', authorLogin: null, view: 'mine' }).map(
+        (p) => p.id
+      )
+    ).toEqual(['mine']);
+    expect(
+      filterPRs(list, { query: '', authorLogin: null, view: 'review' }).map(
+        (p) => p.id
+      )
+    ).toEqual(['review']);
+  });
+
+  it('filters to stale PRs only and composes with view', () => {
+    const oldTs = new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString();
+    const freshTs = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const staleMine = makePR('stale-mine', 'me', {
+      viewerIsAuthor: true,
+      lastCommitAt: oldTs,
+      lastCommentAt: oldTs,
+      createdAt: oldTs,
+    });
+    const staleReview = makePR('stale-review', 'bob', {
+      viewerIsAuthor: false,
+      lastCommitAt: oldTs,
+      lastCommentAt: oldTs,
+      createdAt: oldTs,
+    });
+    const fresh = makePR('fresh', 'me', {
+      viewerIsAuthor: true,
+      lastCommitAt: freshTs,
+      lastCommentAt: freshTs,
+      createdAt: oldTs,
+    });
+
+    expect(
+      filterPRs([staleMine, staleReview, fresh], {
+        query: '',
+        authorLogin: null,
+        staleOnly: true,
+      }).map((p) => p.id)
+    ).toEqual(['stale-mine', 'stale-review']);
+
+    expect(
+      filterPRs([staleMine, staleReview, fresh], {
+        query: '',
+        authorLogin: null,
+        view: 'mine',
+        staleOnly: true,
+      }).map((p) => p.id)
+    ).toEqual(['stale-mine']);
+  });
 });

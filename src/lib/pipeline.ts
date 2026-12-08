@@ -88,13 +88,11 @@ export async function fetchPipeline(
   const latest = new Set(
     [...plan.targets, ...plan.inProgress].map((run) => run.id),
   );
-  const result: PipelineRun[] = [];
-  for (const run of runs.filter((candidate) => latest.has(candidate.id))) {
-    const jobs = await pages<PipelineJob>(
-      `runs/${run.id}/jobs?filter=latest`,
-      'jobs',
-    );
-    result.push({ ...run, jobs });
-  }
-  return result;
+  const latestRuns = runs.filter((candidate) => latest.has(candidate.id));
+  return Promise.all(
+    latestRuns.map(async (run) => ({
+      ...run,
+      jobs: await pages<PipelineJob>(`runs/${run.id}/jobs?filter=latest`, 'jobs'),
+    })),
+  );
 }

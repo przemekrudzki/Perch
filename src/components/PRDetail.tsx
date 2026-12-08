@@ -1,6 +1,6 @@
 import { usePRConversation } from '../hooks/usePRConversation';
 import { ErrorBanner } from './ErrorBanner';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   X,
   ExternalLink,
@@ -29,8 +29,18 @@ import {
   TONE_STYLE,
 } from './primitives';
 import { PipelineChecks, RerunSplitButton } from './PipelineChecks';
-import { DiffTab, prefersReducedMotion } from './DiffTab';
-import { CommitsTab } from './CommitsTab';
+
+const DiffTab = lazy(() =>
+  import('./DiffTab').then((m) => ({ default: m.DiffTab }))
+);
+const CommitsTab = lazy(() =>
+  import('./CommitsTab').then((m) => ({ default: m.CommitsTab }))
+);
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
+}
 import { useSubmitReview } from '../hooks/useSubmitReview';
 import { useRerunPipeline } from '../hooks/useRerunPipeline';
 import { useSetDraftState } from '../hooks/useSetDraftState';
@@ -87,7 +97,10 @@ export function PRDetail({
 }: Props) {
   const token = useUIStore((s) => s.token);
   const conversation = usePRConversation(summary.id, summary.updatedAt);
-  const pr = { ...summary, timeline: conversation.data ?? [] };
+  const pr = useMemo(
+    () => ({ ...summary, timeline: conversation.data ?? [] }),
+    [summary, conversation.data]
+  );
   const [activeTab, setActiveTab] = useState<DrawerTab>('timeline');
   // Deliberately unpersisted: chrome you popped open for one PR
   // shouldn't still be open on the next one.
@@ -142,60 +155,65 @@ export function PRDetail({
     requestAnimationFrame(() => composerRef.current?.focus());
   }
 
-  useEffect(() => {
-    function onKeyDown(e: KeyboardEvent): void {
-      // Maximize carries a modifier so it can fire even mid-sentence in
-      // the composer, and so it never collides with the global handler
-      // (which bails on meta/ctrl).
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
-        toggleMaximized();
-        e.preventDefault();
-        return;
-      }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (isEditableTarget(e.target)) return;
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyHandlerRef.current = (e: KeyboardEvent): void => {
+    // Maximize carries a modifier so it can fire even mid-sentence in
+    // the composer, and so it never collides with the global handler
+    // (which bails on meta/ctrl).
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+      toggleMaximized();
+      e.preventDefault();
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (isEditableTarget(e.target)) return;
 
-      if (isDiff) {
-        switch (e.key) {
-          case '[':
-            toggleRail();
-            e.preventDefault();
-            return;
-          case '+':
-          case '=':
-            adjustFontSize(1);
-            e.preventDefault();
-            return;
-          case '-':
-            adjustFontSize(-1);
-            e.preventDefault();
-            return;
-          default:
-            break;
-        }
-      }
-
+    if (isDiff) {
       switch (e.key) {
-        case 'a':
-          armReview('APPROVE');
+        case '[':
+          toggleRail();
           e.preventDefault();
-          break;
-        // Shift+R, not `r` — plain `r` is the global manual refresh.
-        case 'R':
-          armReview('REQUEST_CHANGES');
+          return;
+        case '+':
+        case '=':
+          adjustFontSize(1);
           e.preventDefault();
-          break;
-        case 'c':
-          armReview('COMMENT');
+          return;
+        case '-':
+          adjustFontSize(-1);
           e.preventDefault();
-          break;
+          return;
         default:
           break;
       }
     }
+
+    switch (e.key) {
+      case 'a':
+        armReview('APPROVE');
+        e.preventDefault();
+        break;
+      // Shift+R, not `r` — plain `r` is the global manual refresh.
+      case 'R':
+        armReview('REQUEST_CHANGES');
+        e.preventDefault();
+        break;
+      case 'c':
+        armReview('COMMENT');
+        e.preventDefault();
+        break;
+      default:
+        break;
+    }
+  };
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent): void {
+      keyHandlerRef.current(e);
+    }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  });
+  }, []);
 
   const reduceMotion = prefersReducedMotion();
 
@@ -357,6 +375,7 @@ export function PRDetail({
         timelineCount={pr.timeline.length}
         commitCount={pr.commitCount}
         fileCount={pr.changedFiles}
+        ciStatus={pr.ciStatus}
       />
 
       {conversation.isLoading && <div role="status" style={{ padding: 12, color: 'var(--fg-2)' }}>Loading conversation…</div>}
@@ -453,7 +472,9 @@ export function PRDetail({
           aria-labelledby="pr-tab-commits"
           style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
         >
-          <CommitsTab pr={pr} active />
+          <Suspense fallback={<div style={{ padding: 20, color: 'var(--fg-2)', fontSize: 12 }}>Loading commits…</div>}>
+            <CommitsTab pr={pr} active />
+          </Suspense>
         </div>
       )}
       {activeTab === 'diff' && (
@@ -463,7 +484,9 @@ export function PRDetail({
           aria-labelledby="pr-tab-diff"
           style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
         >
-          <DiffTab pr={pr} active />
+          <Suspense fallback={<div style={{ padding: 20, color: 'var(--fg-2)', fontSize: 12 }}>Loading diff…</div>}>
+            <DiffTab pr={pr} active />
+          </Suspense>
         </div>
       )}
 
@@ -1468,12 +1491,14 @@ function TabStrip({
   timelineCount,
   commitCount,
   fileCount,
+  ciStatus,
 }: {
   activeTab: DrawerTab;
   onChange: (tab: DrawerTab) => void;
   timelineCount: number;
   commitCount: number;
   fileCount: number;
+  ciStatus: DashboardPR['ciStatus'];
 }) {
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>): void {
     const current = DRAWER_TABS.indexOf(activeTab);
@@ -1532,6 +1557,7 @@ function TabStrip({
         tab="checks"
         label="Checks"
         count={null}
+        ciStatus={ciStatus}
         active={activeTab === 'checks'}
         onClick={() => onChange('checks')}
       />
@@ -1539,16 +1565,24 @@ function TabStrip({
   );
 }
 
+const TAB_CI_DOT: Record<Exclude<DashboardPR['ciStatus'], 'none'>, string> = {
+  success: 'var(--ok)',
+  failure: 'var(--err)',
+  pending: 'var(--warn)',
+};
+
 function TabButton({
   tab,
   label,
   count,
+  ciStatus,
   active,
   onClick,
 }: {
   tab: DrawerTab;
   label: string;
   count: number | null;
+  ciStatus?: DashboardPR['ciStatus'];
   active: boolean;
   onClick: () => void;
 }) {
@@ -1580,6 +1614,19 @@ function TabButton({
       }}
     >
       {label}
+      {ciStatus && ciStatus !== 'none' && (
+        <span
+          aria-hidden="true"
+          style={{
+            width: 6,
+            height: 6,
+            borderRadius: '50%',
+            background: TAB_CI_DOT[ciStatus],
+            animation:
+              ciStatus === 'pending' ? 'pulse 1.6s ease-in-out infinite' : 'none',
+          }}
+        />
+      )}
       {count != null && (
         <span
           className="mono"

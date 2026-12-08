@@ -1,6 +1,6 @@
 import type { PollingBudget } from '../lib/polling';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { fetchDashboard, fetchMerged } from '../lib/github';
 import { transformDashboard } from '../lib/transform';
 import { createDashboardPolling, PollingPausedError } from '../lib/polling';
@@ -16,11 +16,58 @@ export interface DashboardData {
   fetchedAt: number;
 }
 
+export function isOpenDashboardKey(queryKey: readonly unknown[]): boolean {
+  return queryKey[0] === 'dashboard' && queryKey[queryKey.length - 1] === 'open';
+}
+
+export function invalidateOpenDashboard(
+  queryClient: QueryClient
+): Promise<void> {
+  return queryClient.invalidateQueries({
+    predicate: (query) => isOpenDashboardKey(query.queryKey),
+  });
+}
+
+/**
+ * Optimistically patch matching PR(s) inside every cached `'open'` dashboard
+ * query and recompute buckets, without waiting for the next GraphQL round-trip.
+ */
+export function patchOpenDashboardPR(
+  queryClient: QueryClient,
+  matcher: (pr: DashboardPR) => boolean,
+  updater: (pr: DashboardPR) => DashboardPR | null
+): void {
+  const entries = queryClient.getQueriesData<DashboardData>({
+    predicate: (query) => isOpenDashboardKey(query.queryKey),
+  });
+  for (const [queryKey, old] of entries) {
+    if (!old) continue;
+    let changed = false;
+    const nextPrs: DashboardPR[] = [];
+    for (const pr of old.prs) {
+      if (!matcher(pr)) {
+        nextPrs.push(pr);
+        continue;
+      }
+      changed = true;
+      const updated = updater(pr);
+      if (updated) nextPrs.push(updated);
+    }
+    if (!changed) continue;
+    queryClient.setQueryData<DashboardData>(queryKey, {
+      ...old,
+      prs: nextPrs,
+      buckets: bucketize(nextPrs),
+    });
+  }
+}
+
 interface Args {
   token: string | null;
   scope: Scope;
   orgs: string[];
   notificationsEnabled?: boolean;
+  mergedEnabled?: boolean;
 }
 
 function shouldRetryQuery(failureCount: number, err: Error): boolean {
@@ -36,6 +83,7 @@ export function usePRs({
   scope,
   orgs,
   notificationsEnabled = false,
+  mergedEnabled = true,
 }: Args) {
   const polling = useMemo(() => createDashboardPolling(), [token]);
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden');
@@ -45,10 +93,12 @@ export function usePRs({
     return () => document.removeEventListener('visibilitychange', update);
   }, []);
   const effectiveScope: Scope = orgs.length === 0 ? 'inbox' : scope;
+  const openForegroundMs = effectiveScope === 'all' ? 30_000 : 15_000;
+  const openBaseMs = visible ? openForegroundMs : 60_000;
   const open = useQuery<DashboardData, Error>({
     queryKey: ['dashboard', token, effectiveScope, orgs.join(','), 'open'],
     enabled: Boolean(token),
-    refetchInterval: () => polling.interval('open', visible ? 15_000 : 60_000),
+    refetchInterval: () => polling.interval('open', openBaseMs),
     refetchIntervalInBackground: notificationsEnabled,
     refetchOnWindowFocus: true,
     staleTime: 15_000,
@@ -71,7 +121,7 @@ export function usePRs({
   });
   const merged = useQuery({
     queryKey: ['dashboard', token, effectiveScope, orgs.join(','), 'merged'],
-    enabled: Boolean(token),
+    enabled: Boolean(token) && mergedEnabled,
     refetchInterval: () => polling.interval('merged', 5 * 60_000),
     refetchIntervalInBackground: notificationsEnabled,
     staleTime: 5 * 60_000,
@@ -97,13 +147,19 @@ export function usePRs({
   const refetchOpen = open.refetch;
   const refetchMerged = merged.refetch;
   const refetch = useCallback(
-    () => Promise.all([refetchOpen(), refetchMerged()]),
-    [refetchOpen, refetchMerged]
+    () =>
+      mergedEnabled
+        ? Promise.all([refetchOpen(), refetchMerged()])
+        : refetchOpen(),
+    [mergedEnabled, refetchOpen, refetchMerged]
   );
+  const pollIntervalMs = polling.interval('open', openBaseMs);
   return {
     ...open,
     data,
     refetch,
+    pollIntervalMs,
+    mergedEnabled,
     mergedError: merged.error,
     mergedLoading: merged.isLoading,
     mergedFetching: merged.isFetching,

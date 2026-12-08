@@ -1,7 +1,11 @@
 import { PipelineChip } from './PipelineChecks';
-import type { CSSProperties, MouseEvent, ReactNode } from 'react';
+import { memo, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { formatDistanceToNowStrict } from 'date-fns';
-import type { DashboardPR, DashboardReviewer } from '../types/dashboard';
+import type {
+  DashboardPR,
+  DashboardReviewer,
+  DashboardUser,
+} from '../types/dashboard';
 import { Globe } from 'lucide-react';
 import { sandboxUrl } from '../lib/sandbox';
 import {
@@ -25,11 +29,11 @@ interface PRRowProps {
   isNew: boolean;
   /** Comments added since the previous visit (0 = none new). */
   newCommentCount: number;
-  onSelect: () => void;
+  onSelect: (id: string) => void;
   /** Double-click opens the PR in a new tab. */
-  onOpen: () => void;
+  onOpen: (url: string) => void;
   /** Set or clear the exact-author filter. Only provided in Team scope. */
-  onAuthorFilter?: () => void;
+  onAuthorFilter?: (author: DashboardUser) => void;
   authorFilterActive?: boolean;
 }
 
@@ -53,7 +57,7 @@ function relTime(iso: string): string {
   }
 }
 
-export function PRRow({
+export const PRRow = memo(function PRRow({
   pr,
   focused,
   isNew,
@@ -70,11 +74,11 @@ export function PRRow({
     // Blur so focus doesn't get trapped on the row and steal keystrokes
     // (`e`, `Enter`) from the global keyboard handler.
     (e.currentTarget as HTMLElement).blur();
-    onSelect();
+    onSelect(pr.id);
   }
 
   function handleDoubleClick() {
-    onOpen();
+    onOpen(pr.url);
   }
 
   const rowStyle: CSSProperties = {
@@ -148,7 +152,7 @@ export function PRRow({
               e.stopPropagation();
               // A browser double-click emits two click events first. Ignore
               // the repeated click so the author filter toggles only once.
-              if (e.detail <= 1) onAuthorFilter();
+              if (e.detail <= 1) onAuthorFilter(pr.author);
             }}
             onDoubleClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}
@@ -353,7 +357,7 @@ export function PRRow({
       )}
     </div>
   );
-}
+});
 
 function ApprovalTooltip({ pr }: { pr: DashboardPR }) {
   const { approvalState, approvalCount, reviewerCount, reviewers } = pr;

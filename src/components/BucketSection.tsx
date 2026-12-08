@@ -12,6 +12,8 @@ interface Props {
   authorFilterLogin?: string | null;
   onAuthorFilter?: (author: DashboardUser) => void;
   emptyText?: string;
+  lazyUnloaded?: boolean;
+  loading?: boolean;
 }
 
 export function BucketSection({
@@ -24,6 +26,8 @@ export function BucketSection({
   authorFilterLogin,
   onAuthorFilter,
   emptyText,
+  lazyUnloaded = false,
+  loading = false,
 }: Props) {
   const collapsedBuckets = useUIStore((s) => s.collapsedBuckets);
   const toggleBucket = useUIStore((s) => s.toggleBucket);
@@ -31,12 +35,19 @@ export function BucketSection({
   const empty = bucket.items.length === 0;
 
   // Hide most buckets when empty so a quiet day doesn't show five
-  // ceremonial empty sections. Waiting-on-me and Stale stay visible
-  // because their empty state is a positive signal ("all caught up").
-  if (HIDE_WHEN_EMPTY.has(bucket.id) && empty) return null;
+  // ceremonial empty sections. Waiting-on-me and unloaded lazy buckets
+  // stay visible so the user can still expand them on demand.
+  if (HIDE_WHEN_EMPTY.has(bucket.id) && empty && !lazyUnloaded && !loading) {
+    return null;
+  }
+
+  const countLabel =
+    lazyUnloaded && empty ? '—' : String(bucket.items.length);
+  const metaLabel =
+    lazyUnloaded && empty ? 'Last 7 days · click to load' : bucket.meta;
 
   return (
-    <section>
+    <section id={`bucket-section-${bucket.id}`}>
       <button
         onClick={() => toggleBucket(bucket.id)}
         style={{
@@ -89,11 +100,11 @@ export function BucketSection({
             textAlign: 'center',
           }}
         >
-          {bucket.items.length}
+          {countLabel}
         </span>
         <span style={{ flex: 1 }} />
-        {bucket.meta && (
-          <span style={{ fontSize: 11, color: 'var(--fg-3)' }}>{bucket.meta}</span>
+        {metaLabel && (
+          <span style={{ fontSize: 11, color: 'var(--fg-3)' }}>{metaLabel}</span>
         )}
         <svg
           width="10"
@@ -117,7 +128,9 @@ export function BucketSection({
       </button>
       {!collapsed && (
         <div id={`bucket-${bucket.id}`}>
-          {empty ? (
+          {loading && empty ? (
+            <BucketEmpty text="Loading recently merged PRs…" loading />
+          ) : empty ? (
             <BucketEmpty text={emptyText ?? 'All clear.'} />
           ) : (
             bucket.items.map((pr) => (
@@ -127,15 +140,13 @@ export function BucketSection({
                 focused={selectedPRId === pr.id}
                 isNew={newIds.has(pr.id)}
                 newCommentCount={newCommentDeltas.get(pr.id) ?? 0}
-                onSelect={() => onSelect(pr.id)}
-                onOpen={() => onOpen(pr.url)}
+                onSelect={onSelect}
+                onOpen={onOpen}
                 authorFilterActive={
                   authorFilterLogin?.toLowerCase() ===
                   pr.author.login.toLowerCase()
                 }
-                onAuthorFilter={
-                  onAuthorFilter ? () => onAuthorFilter(pr.author) : undefined
-                }
+                onAuthorFilter={onAuthorFilter}
               />
             ))
           )}
@@ -145,9 +156,16 @@ export function BucketSection({
   );
 }
 
-function BucketEmpty({ text }: { text: string }) {
+function BucketEmpty({
+  text,
+  loading = false,
+}: {
+  text: string;
+  loading?: boolean;
+}) {
   return (
     <div
+      role={loading ? 'status' : undefined}
       style={{
         padding: '14px 14px 16px 36px',
         display: 'flex',
@@ -158,22 +176,24 @@ function BucketEmpty({ text }: { text: string }) {
         borderBottom: '1px solid var(--line-1)',
       }}
     >
-      <svg
-        width="12"
-        height="12"
-        viewBox="0 0 12 12"
-        fill="none"
-        style={{ color: 'var(--ok)' }}
-      >
-        <circle cx="6" cy="6" r="5" stroke="currentColor" strokeWidth="1.2" />
-        <path
-          d="M3.6 6.2L5.3 7.8 8.4 4.4"
-          stroke="currentColor"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+      {!loading && (
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 12 12"
+          fill="none"
+          style={{ color: 'var(--ok)' }}
+        >
+          <circle cx="6" cy="6" r="5" stroke="currentColor" strokeWidth="1.2" />
+          <path
+            d="M3.6 6.2L5.3 7.8 8.4 4.4"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
       <span>{text}</span>
     </div>
   );

@@ -1,17 +1,28 @@
-import type { Bucket } from '../types/dashboard';
+import type { Bucket, BucketId, LabelTone } from '../types/dashboard';
 import { TONE_STYLE } from './primitives';
-import type { LabelTone } from '../types/dashboard';
 import { isReadyToMerge, isStale } from '../lib/bucketing';
 
 interface Props {
   buckets: Bucket[];
+  staleOnly: boolean;
+  onToggleStale: () => void;
+  onJumpToBucket: (bucketId: BucketId) => void;
 }
 
-export function HeadlineBand({ buckets }: Props) {
-  const find = (id: string) =>
+export function HeadlineBand({
+  buckets,
+  staleOnly,
+  onToggleStale,
+  onJumpToBucket,
+}: Props) {
+  const find = (id: BucketId) =>
     buckets.find((b) => b.id === id)?.items.length ?? 0;
 
   const waiting = find('waiting');
+  const ready = find('ready');
+  const blocked = find('blocked');
+  const inReview = find('inreview');
+  const team = find('team');
 
   // Count ready-to-merge across every bucket (not just `ready`, which is
   // scoped to the viewer's own authored PRs). A teammate's approved + green
@@ -50,7 +61,20 @@ export function HeadlineBand({ buckets }: Props) {
         flexWrap: 'wrap',
       }}
     >
-      <div>
+      <button
+        type="button"
+        onClick={() => onJumpToBucket('waiting')}
+        onKeyDown={(e) => e.stopPropagation()}
+        title="Jump to Waiting on me"
+        style={{
+          background: 'transparent',
+          border: 'none',
+          padding: 0,
+          textAlign: 'left',
+          cursor: 'pointer',
+          color: 'inherit',
+        }}
+      >
         <div
           style={{
             fontSize: 10.5,
@@ -79,14 +103,57 @@ export function HeadlineBand({ buckets }: Props) {
             {waiting === 1 ? 'PR waiting on you' : 'PRs waiting on you'}
           </span>
         </div>
-      </div>
+      </button>
 
-      <StatBlock label="Ready to merge" value={readyToMerge} tone="ok" />
-      <StatBlock label="Blocked" value={find('blocked')} tone="err" />
-      <StatBlock label="In review" value={find('inreview')} tone="violet" />
-      <StatBlock label="Stale" value={stale} tone="neutral" />
-      {find('team') > 0 && (
-        <StatBlock label="Team" value={find('team')} tone="info" />
+      <StatBlock
+        label="Ready to merge"
+        value={readyToMerge}
+        tone="ok"
+        onClick={
+          ready > 0
+            ? () => onJumpToBucket('ready')
+            : team > 0
+              ? () => onJumpToBucket('team')
+              : undefined
+        }
+        title={ready > 0 || team > 0 ? 'Jump to Ready to merge' : undefined}
+      />
+      <StatBlock
+        label="Blocked"
+        value={blocked}
+        tone="err"
+        onClick={blocked > 0 ? () => onJumpToBucket('blocked') : undefined}
+        title={blocked > 0 ? 'Jump to Blocked' : undefined}
+      />
+      <StatBlock
+        label="In review"
+        value={inReview}
+        tone="violet"
+        onClick={inReview > 0 ? () => onJumpToBucket('inreview') : undefined}
+        title={inReview > 0 ? 'Jump to My PRs in review' : undefined}
+      />
+      <StatBlock
+        label="Stale"
+        value={stale}
+        tone="neutral"
+        active={staleOnly}
+        onClick={stale > 0 || staleOnly ? onToggleStale : undefined}
+        title={
+          staleOnly
+            ? 'Showing only stale PRs — click to show all'
+            : stale > 0
+              ? 'Filter to stale PRs (48h+ quiet)'
+              : undefined
+        }
+      />
+      {team > 0 && (
+        <StatBlock
+          label="Team"
+          value={team}
+          tone="info"
+          onClick={() => onJumpToBucket('team')}
+          title="Jump to Team"
+        />
       )}
     </div>
   );
@@ -96,18 +163,24 @@ function StatBlock({
   label,
   value,
   tone,
+  active = false,
+  onClick,
+  title,
 }: {
   label: string;
   value: number;
   tone: LabelTone;
+  active?: boolean;
+  onClick?: () => void;
+  title?: string;
 }) {
   const t = TONE_STYLE[tone];
-  return (
-    <div style={{ paddingLeft: 20, borderLeft: '1px solid var(--line-1)' }}>
+  const inner = (
+    <>
       <div
         style={{
           fontSize: 10.5,
-          color: 'var(--fg-3)',
+          color: active ? 'var(--info)' : 'var(--fg-3)',
           textTransform: 'uppercase',
           letterSpacing: '0.08em',
           fontWeight: 600,
@@ -122,11 +195,44 @@ function StatBlock({
           fontSize: 18,
           fontWeight: 600,
           letterSpacing: '-0.01em',
-          color: value === 0 ? 'var(--fg-3)' : t.c,
+          color: value === 0 && !active ? 'var(--fg-3)' : t.c,
         }}
       >
         {value}
       </div>
+    </>
+  );
+
+  const wrapperStyle = {
+    paddingLeft: 20,
+    borderLeft: '1px solid var(--line-1)',
+  } as const;
+
+  if (!onClick) {
+    return <div style={wrapperStyle}>{inner}</div>;
+  }
+
+  return (
+    <div style={wrapperStyle}>
+      <button
+        type="button"
+        onClick={onClick}
+        onKeyDown={(e) => e.stopPropagation()}
+        aria-pressed={active || undefined}
+        title={title}
+        style={{
+          background: active ? 'var(--info-bg)' : 'transparent',
+          border: active ? '1px solid var(--info-line)' : '1px solid transparent',
+          borderRadius: 'var(--r-2)',
+          padding: '2px 8px',
+          margin: '-2px -8px',
+          textAlign: 'left',
+          cursor: 'pointer',
+          color: 'inherit',
+        }}
+      >
+        {inner}
+      </button>
     </div>
   );
 }

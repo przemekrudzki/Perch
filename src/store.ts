@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { clampDiffFontSize, storage, type Scope, type Theme } from './lib/storage';
 import type { CommitSortOrder } from './types/commits';
 import type { DashboardUser } from './types/dashboard';
+import type { SidebarView } from './lib/filtering';
 
 interface UIState {
   token: string | null;
@@ -14,6 +15,8 @@ interface UIState {
   settingsOpen: boolean;
   helpOpen: boolean;
   searchQuery: string;
+  viewFilter: SidebarView;
+  staleOnly: boolean;
   authorFilter: DashboardUser | null;
   repoFilter: string | null;
   hideDrafts: boolean;
@@ -38,11 +41,15 @@ interface UIState {
   setSettingsOpen: (open: boolean) => void;
   setHelpOpen: (open: boolean) => void;
   setSearchQuery: (q: string) => void;
+  setViewFilter: (view: SidebarView) => void;
+  setStaleOnly: (stale: boolean) => void;
+  toggleStaleOnly: () => void;
   setAuthorFilter: (author: DashboardUser | null) => void;
   setRepoFilter: (repo: string | null) => void;
   setHideDrafts: (hide: boolean) => void;
   toggleHideDrafts: () => void;
   toggleBucket: (id: string) => void;
+  expandBucket: (id: string) => void;
   setNotificationsEnabled: (enabled: boolean) => void;
   toggleDiffMaximized: () => void;
   toggleDiffRail: () => void;
@@ -61,6 +68,8 @@ export const useUIStore = create<UIState>((set) => ({
   settingsOpen: false,
   helpOpen: false,
   searchQuery: '',
+  viewFilter: 'inbox',
+  staleOnly: false,
   authorFilter: null,
   repoFilter: null,
   hideDrafts: storage.getHideDrafts(),
@@ -133,6 +142,9 @@ export const useUIStore = create<UIState>((set) => ({
   setSettingsOpen: (open) => set({ settingsOpen: open }),
   setHelpOpen: (open) => set({ helpOpen: open }),
   setSearchQuery: (q) => set({ searchQuery: q }),
+  setViewFilter: (viewFilter) => set({ viewFilter }),
+  setStaleOnly: (staleOnly) => set({ staleOnly }),
+  toggleStaleOnly: () => set((s) => ({ staleOnly: !s.staleOnly })),
   setAuthorFilter: (authorFilter) => set({ authorFilter }),
   setRepoFilter: (repoFilter) => set({ repoFilter }),
   setHideDrafts: (hideDrafts) => {
@@ -150,6 +162,13 @@ export const useUIStore = create<UIState>((set) => ({
       const next = new Set(s.collapsedBuckets);
       if (next.has(id)) next.delete(id);
       else next.add(id);
+      return { collapsedBuckets: next };
+    }),
+  expandBucket: (id) =>
+    set((s) => {
+      if (!s.collapsedBuckets.has(id)) return s;
+      const next = new Set(s.collapsedBuckets);
+      next.delete(id);
       return { collapsedBuckets: next };
     }),
 }));

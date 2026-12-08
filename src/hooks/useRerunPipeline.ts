@@ -11,6 +11,7 @@ import {
   type RerunResult,
 } from '../lib/rerun';
 import { useUIStore } from '../store';
+import { invalidateOpenDashboard, patchOpenDashboardPR } from './usePRs';
 
 export interface RerunPipelineVars {
   /** owner/name of the repo the PR lives in. */
@@ -23,6 +24,7 @@ export interface RerunPipelineVars {
 
 export interface RerunWorkflowRunVars {
   repoNameWithOwner: string;
+  headSha?: string;
   runId: number;
   runName?: string | null;
   mode: RerunMode;
@@ -30,24 +32,36 @@ export interface RerunWorkflowRunVars {
 
 export interface RerunJobVars {
   repoNameWithOwner: string;
+  headSha?: string;
   jobId: number;
   jobName?: string;
 }
 
-function useInvalidateOnRerunSuccess() {
+function useHandleRerunSuccess() {
+  const token = useUIStore((s) => s.token);
   const queryClient = useQueryClient();
-  return async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
-      queryClient.invalidateQueries({ queryKey: ['pipeline'] }),
-    ]);
+  return (repoNameWithOwner: string, headSha?: string, patchPending = true) => {
+    if (patchPending && headSha) {
+      patchOpenDashboardPR(
+        queryClient,
+        (pr) =>
+          pr.repoNameWithOwner === repoNameWithOwner && pr.headSha === headSha,
+        (pr) => ({ ...pr, ciStatus: 'pending' })
+      );
+    }
+    void invalidateOpenDashboard(queryClient);
+    void queryClient.invalidateQueries({
+      queryKey: headSha
+        ? ['pipeline', token, repoNameWithOwner, headSha]
+        : ['pipeline', token, repoNameWithOwner],
+    });
   };
 }
 
 /**
  * Re-run Actions workflows for a PR's head commit (all jobs or failed jobs).
- * On success the dashboard and pipeline queries are invalidated so the CI chip
- * flips to "Running" on the next fetch instead of lying stale for a minute.
+ * Patches the open cache immediately and invalidates only the open dashboard +
+ * target PR's pipeline query.
  */
 export function useRerunPipeline(): UseMutationResult<
   RerunResult,
@@ -55,14 +69,16 @@ export function useRerunPipeline(): UseMutationResult<
   RerunPipelineVars
 > {
   const token = useUIStore((s) => s.token);
-  const onSuccess = useInvalidateOnRerunSuccess();
+  const handleSuccess = useHandleRerunSuccess();
 
   return useMutation<RerunResult, Error, RerunPipelineVars>({
     mutationFn: async ({ repoNameWithOwner, headSha, mode = 'all' }) => {
       if (!token) throw new Error('Missing token');
       return rerunPipeline(token, repoNameWithOwner, headSha, mode);
     },
-    onSuccess,
+    onSuccess: (result, { repoNameWithOwner, headSha }) => {
+      handleSuccess(repoNameWithOwner, headSha, result.started > 0);
+    },
   });
 }
 
@@ -75,14 +91,16 @@ export function useRerunWorkflowRun(): UseMutationResult<
   RerunWorkflowRunVars
 > {
   const token = useUIStore((s) => s.token);
-  const onSuccess = useInvalidateOnRerunSuccess();
+  const handleSuccess = useHandleRerunSuccess();
 
   return useMutation<void, Error, RerunWorkflowRunVars>({
     mutationFn: async ({ repoNameWithOwner, runId, runName, mode }) => {
       if (!token) throw new Error('Missing token');
       return rerunWorkflowRun(token, repoNameWithOwner, runId, mode, runName);
     },
-    onSuccess,
+    onSuccess: (_data, { repoNameWithOwner, headSha }) => {
+      handleSuccess(repoNameWithOwner, headSha, true);
+    },
   });
 }
 
@@ -91,13 +109,15 @@ export function useRerunWorkflowRun(): UseMutationResult<
  */
 export function useRerunJob(): UseMutationResult<void, Error, RerunJobVars> {
   const token = useUIStore((s) => s.token);
-  const onSuccess = useInvalidateOnRerunSuccess();
+  const handleSuccess = useHandleRerunSuccess();
 
   return useMutation<void, Error, RerunJobVars>({
     mutationFn: async ({ repoNameWithOwner, jobId, jobName }) => {
       if (!token) throw new Error('Missing token');
       return rerunJob(token, repoNameWithOwner, jobId, jobName);
     },
-    onSuccess,
+    onSuccess: (_data, { repoNameWithOwner, headSha }) => {
+      handleSuccess(repoNameWithOwner, headSha, true);
+    },
   });
 }

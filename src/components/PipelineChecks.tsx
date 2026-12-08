@@ -349,7 +349,7 @@ function JobRow({
 
   return (
     <div style={{ borderBottom: '1px solid var(--line-1)' }}>
-      <details open={job.status === 'in_progress'}>
+      <details open={job.status === 'in_progress' || isFailedRun(job)}>
         <summary
           style={{
             display: 'flex',
@@ -393,6 +393,7 @@ function JobRow({
                   e.stopPropagation();
                   jobMutation.mutate({
                     repoNameWithOwner: pr.repoNameWithOwner,
+                    headSha: pr.headSha,
                     jobId: job.id,
                     jobName: job.name,
                   });
@@ -540,6 +541,7 @@ function WorkflowRunSection({
                 setLastMode(mode);
                 runMutation.mutate({
                   repoNameWithOwner: pr.repoNameWithOwner,
+                  headSha: pr.headSha,
                   runId: run.id,
                   runName: run.name,
                   mode,

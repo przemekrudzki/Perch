@@ -5,6 +5,7 @@ import {
 } from '@tanstack/react-query';
 import { submitReview, type ReviewEvent } from '../lib/github';
 import { useUIStore } from '../store';
+import { invalidateOpenDashboard, patchOpenDashboardPR } from './usePRs';
 
 export interface SubmitReviewVars {
   /** GraphQL node id of the PR — DashboardPR.id. */
@@ -15,11 +16,18 @@ export interface SubmitReviewVars {
   body: string;
 }
 
+const VIEWER_STATE_FOR_EVENT: Record<
+  ReviewEvent,
+  'approved' | 'changes' | 'commented'
+> = {
+  APPROVE: 'approved',
+  REQUEST_CHANGES: 'changes',
+  COMMENT: 'commented',
+};
+
 /**
- * Submit a PR review and refresh the dashboard on success. No
- * optimistic update: GitHub is the single source of truth, and
- * invalidating the query keeps the modal's Approval card and the list
- * in sync without hand-maintained patches.
+ * Submit a PR review, patch the open cache immediately, and refresh the
+ * open dashboard + conversation in the background so GitHub remains source of truth.
  */
 export function useSubmitReview(): UseMutationResult<
   void,
@@ -34,14 +42,22 @@ export function useSubmitReview(): UseMutationResult<
       if (!token) throw new Error('Missing token');
       return submitReview(token, pullRequestId, event, body);
     },
-    onSuccess: async (_data, { pullRequestId }) => {
-      // Prefix match: usePRs keys its query ['dashboard', token, scope,
-      // orgs], so ['dashboard'] invalidates every variant. Awaited so the
-      // mutation stays pending until the refreshed list is in flight.
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
-        queryClient.invalidateQueries({ queryKey: ['pr-conversation', token, pullRequestId] }),
-      ]);
+    onSuccess: (_data, { pullRequestId, event }) => {
+      patchOpenDashboardPR(
+        queryClient,
+        (pr) => pr.id === pullRequestId,
+        (pr) => ({
+          ...pr,
+          viewerIsRequestedReviewer: false,
+          viewerReviewState: VIEWER_STATE_FOR_EVENT[event],
+          approvalState:
+            event === 'REQUEST_CHANGES' ? 'changes' : pr.approvalState,
+        })
+      );
+      void invalidateOpenDashboard(queryClient);
+      void queryClient.invalidateQueries({
+        queryKey: ['pr-conversation', token, pullRequestId],
+      });
     },
   });
 }

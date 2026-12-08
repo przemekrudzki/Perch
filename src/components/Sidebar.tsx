@@ -1,4 +1,5 @@
 import { useUIStore } from '../store';
+import type { SidebarView } from '../lib/filtering';
 import type { DashboardPR } from '../types/dashboard';
 
 interface SidebarProps {
@@ -14,6 +15,8 @@ export function Sidebar({
 }: SidebarProps) {
   const repoFilter = useUIStore((s) => s.repoFilter);
   const setRepoFilter = useUIStore((s) => s.setRepoFilter);
+  const viewFilter = useUIStore((s) => s.viewFilter);
+  const setViewFilter = useUIStore((s) => s.setViewFilter);
   const hideDrafts = useUIStore((s) => s.hideDrafts);
 
   // Exclude merged PRs from counts — Inbox/My PRs/Reviewing/repo
@@ -32,8 +35,8 @@ export function Sidebar({
   const repos = Array.from(repoCounts.entries())
     .sort((a, b) => b[1] - a[1]);
 
-  const views = [
-    { id: 'inbox', name: 'Inbox', count: open.length, active: true },
+  const views: Array<{ id: SidebarView; name: string; count: number }> = [
+    { id: 'inbox', name: 'Inbox', count: open.length },
     { id: 'mine', name: 'My PRs', count: mine.length },
     { id: 'review', name: 'Reviewing', count: reviewing.length },
   ];
@@ -145,9 +148,12 @@ export function Sidebar({
       {views.map((v) => (
         <SidebarItem
           key={v.id}
-          active={v.active}
+          active={viewFilter === v.id}
           name={v.name}
           count={v.count}
+          onClick={() =>
+            setViewFilter(viewFilter === v.id && v.id !== 'inbox' ? 'inbox' : v.id)
+          }
           icon={
             v.id === 'inbox' ? (
               <IconInbox />

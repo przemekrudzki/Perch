@@ -6,19 +6,27 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import type { ChangeEvent, KeyboardEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { formatDistanceToNowStrict } from 'date-fns';
 import { useUIStore } from '../store';
 import { Avatar, Kbd } from './primitives';
 import { UpdateAvailableChip } from './UpdateAvailableChip';
 import { useVersionCheck } from '../hooks/useVersionCheck';
+import type { SidebarView } from '../lib/filtering';
+import type { PollingBudget } from '../lib/polling';
 import type { Theme } from '../lib/storage';
 import type { DashboardUser } from '../types/dashboard';
 
 interface HeaderProps {
+  title?: string;
   total: number;
   shownTotal: number;
-  lastUpdatedLabel: string;
+  fetchedAt: number | null;
   refreshing: boolean;
+  rateLimit?: PollingBudget;
+  pollIntervalMs: number;
+  rateLimited: boolean;
+  hasError: boolean;
   onRefresh: () => void;
   viewerLogin: string | null;
   viewerAvatarUrl?: string;
@@ -29,11 +37,22 @@ interface HeaderProps {
   onToggleHideDrafts: () => void;
 }
 
+const VIEW_TITLE: Record<SidebarView, string> = {
+  inbox: 'Inbox',
+  mine: 'My PRs',
+  review: 'Reviewing',
+};
+
 export function Header({
+  title,
   total,
   shownTotal,
-  lastUpdatedLabel,
+  fetchedAt,
   refreshing,
+  rateLimit,
+  pollIntervalMs,
+  rateLimited,
+  hasError,
   onRefresh,
   viewerLogin,
   viewerAvatarUrl,
@@ -45,6 +64,7 @@ export function Header({
 }: HeaderProps) {
   const searchQuery = useUIStore((s) => s.searchQuery);
   const setSearchQuery = useUIStore((s) => s.setSearchQuery);
+  const viewFilter = useUIStore((s) => s.viewFilter);
   const setSettingsOpen = useUIStore((s) => s.setSettingsOpen);
   const theme = useUIStore((s) => s.theme);
   const setTheme = useUIStore((s) => s.setTheme);
@@ -53,6 +73,7 @@ export function Header({
   const orgs = useUIStore((s) => s.orgs);
 
   const versionCheck = useVersionCheck();
+  const heading = title ?? VIEW_TITLE[viewFilter];
 
   function toggleTheme() {
     const next: Theme = theme === 'dark' ? 'light' : 'dark';
@@ -88,7 +109,7 @@ export function Header({
             color: 'var(--fg-0)',
           }}
         >
-          Inbox
+          {heading}
         </h1>
         <span
           className="mono num"
@@ -286,33 +307,15 @@ export function Header({
         <UpdateAvailableChip latestShortSha={versionCheck.latest.shortSha} />
       )}
 
-      {/* Refresh status */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          fontSize: 11,
-          color: 'var(--fg-2)',
-          padding: '0 8px',
-        }}
-      >
-        <span
-          style={{
-            width: 6,
-            height: 6,
-            borderRadius: '50%',
-            background: refreshing ? 'var(--warn)' : 'var(--ok)',
-            boxShadow: `0 0 0 3px ${
-              refreshing ? 'rgba(224,166,75,0.15)' : 'rgba(78,201,168,0.15)'
-            }`,
-            animation: refreshing ? 'pulse 1.2s ease-in-out infinite' : 'none',
-          }}
-        />
-        <span>
-          {refreshing ? 'Refreshing…' : `Updated ${lastUpdatedLabel}`}
-        </span>
-      </div>
+      {/* Refresh & health status */}
+      <RefreshStatus
+        fetchedAt={fetchedAt}
+        refreshing={refreshing}
+        rateLimit={rateLimit}
+        pollIntervalMs={pollIntervalMs}
+        rateLimited={rateLimited}
+        hasError={hasError}
+      />
 
       <IconButton
         onClick={onRefresh}
@@ -437,6 +440,107 @@ function ScopeBtn({
     >
       {children}
     </button>
+  );
+}
+
+function RefreshStatus({
+  fetchedAt,
+  refreshing,
+  rateLimit,
+  pollIntervalMs,
+  rateLimited,
+  hasError,
+}: {
+  fetchedAt: number | null;
+  refreshing: boolean;
+  rateLimit?: PollingBudget;
+  pollIntervalMs: number;
+  rateLimited: boolean;
+  hasError: boolean;
+}) {
+  // Keep relative "Updated Xs ago" fresh inside this tiny leaf so the
+  // rest of the dashboard never re-renders on a 15s tick.
+  const [, setNow] = useState(() => Date.now());
+  const [online, setOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 15_000);
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  const updatedLabel = fetchedAt
+    ? `${formatDistanceToNowStrict(new Date(fetchedAt))} ago`
+    : '—';
+
+  const throttled = Boolean(
+    rateLimit && (rateLimit.remaining < 1_000 || pollIntervalMs > 60_000)
+  );
+
+  let dotColor = 'var(--ok)';
+  let glowColor = 'rgba(78,201,168,0.15)';
+  let label = `Updated ${updatedLabel}`;
+
+  if (!online) {
+    dotColor = 'var(--err)';
+    glowColor = 'rgba(236,106,94,0.18)';
+    label = 'Offline';
+  } else if (rateLimited) {
+    dotColor = 'var(--warn)';
+    glowColor = 'rgba(224,166,75,0.18)';
+    label = 'Paused · rate limit';
+  } else if (refreshing) {
+    dotColor = 'var(--warn)';
+    glowColor = 'rgba(224,166,75,0.15)';
+    label = 'Refreshing…';
+  } else if (throttled && rateLimit) {
+    dotColor = 'var(--warn)';
+    glowColor = 'rgba(224,166,75,0.15)';
+    label = `Throttled · ${rateLimit.remaining.toLocaleString()} left`;
+  } else if (hasError) {
+    dotColor = 'var(--warn)';
+    glowColor = 'rgba(224,166,75,0.15)';
+  }
+
+  const cadenceSeconds = Math.max(1, Math.round(pollIntervalMs / 1_000));
+  const quotaTip = rateLimit
+    ? `${rateLimit.remaining.toLocaleString()}/5,000 GitHub API points remaining · refreshing every ${cadenceSeconds}s · resets ${formatDistanceToNowStrict(new Date(rateLimit.resetAt), { addSuffix: true })}`
+    : `Refreshing every ${cadenceSeconds}s`;
+
+  return (
+    <div
+      title={quotaTip}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 6,
+        fontSize: 11,
+        color: 'var(--fg-2)',
+        padding: '0 8px',
+        whiteSpace: 'nowrap',
+      }}
+    >
+      <span
+        style={{
+          width: 6,
+          height: 6,
+          borderRadius: '50%',
+          background: dotColor,
+          boxShadow: `0 0 0 3px ${glowColor}`,
+          animation: refreshing ? 'pulse 1.2s ease-in-out infinite' : 'none',
+        }}
+      />
+      <span>{label}</span>
+    </div>
   );
 }
 
