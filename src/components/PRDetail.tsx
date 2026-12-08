@@ -11,7 +11,6 @@ import {
   ChevronDown,
   ChevronUp,
   Loader2,
-  RotateCw,
   Send,
   PenLine,
   Maximize2,
@@ -29,7 +28,7 @@ import {
   LabelPill,
   TONE_STYLE,
 } from './primitives';
-import { PipelineChecks } from './PipelineChecks';
+import { PipelineChecks, RerunSplitButton } from './PipelineChecks';
 import { DiffTab, prefersReducedMotion } from './DiffTab';
 import { CommitsTab } from './CommitsTab';
 import { useSubmitReview } from '../hooks/useSubmitReview';
@@ -42,6 +41,7 @@ import { jiraTicketUrl } from '../lib/jira';
 import { sandboxStatus, sandboxUrl, type SandboxStatus } from '../lib/sandbox';
 import { usePipeline } from '../hooks/usePipeline';
 import { reviewActionEnabled, type ReviewEvent } from '../lib/reviewActions';
+import { formatRerunError, type RerunMode } from '../lib/rerun';
 import { DIFF_FONT_MAX, DIFF_FONT_MIN, redactToken } from '../lib/storage';
 import { useUIStore } from '../store';
 
@@ -1806,78 +1806,58 @@ function TimelineItem({ event, prUrl }: { event: TimelineEvent; prUrl: string })
 }
 
 /**
- * Re-run the PR's whole Actions pipeline for its head SHA — green runs
- * included. Exists mainly to revive branch sandboxes that get torn
- * down nightly, so it's offered regardless of CI state, except while
- * checks are running (GitHub 403s re-run of unfinished runs).
+ * Re-run the PR's Actions pipeline for its head SHA — failed jobs only
+ * or the whole pipeline (e.g. to revive nightly-torn-down branch sandboxes).
+ * Disabled while checks are running (GitHub 403s re-run of unfinished runs).
  */
 function RerunButton({ pr }: { pr: DashboardPR }) {
   const token = useUIStore((s) => s.token);
   const mutation = useRerunPipeline();
+  const [lastMode, setLastMode] = useState<RerunMode>('all');
 
   // Merged PRs are historical; their sandbox is gone for good and the
   // runs are likely past the 30-day re-run window anyway.
   if (pr.isMerged) return null;
 
   const running = pr.ciStatus === 'pending';
-  const enabled = !running && !mutation.isPending;
-  const title = running
-    ? 'Checks are already running — GitHub cannot re-run unfinished workflows'
-    : 'Re-run all workflows for the latest commit (e.g. to redeploy the branch sandbox)';
+  const hasFailed = pr.ciStatus === 'failure';
+  const disabled = running || mutation.isPending;
+  const disabledReason =
+    'Checks are already running — GitHub cannot re-run unfinished workflows';
 
-  const errorMessage = (() => {
-    if (!mutation.error) return null;
-    let msg = mutation.error.message;
-    if (token) msg = msg.split(token).join(redactToken(token));
-    if (/permission|forbidden|403|not authorized|scope|resource not accessible/i.test(msg)) {
-      return `${msg} — your token may lack write access. Re-running workflows needs the "repo" scope (classic) or "Actions: Read and write" (fine-grained).`;
-    }
-    return msg;
-  })();
+  const errorMessage = formatRerunError(mutation.error, token);
 
   const statusText = errorMessage
     ? errorMessage
     : mutation.isSuccess
       ? mutation.data.started > 0
-        ? `Re-run started (${mutation.data.started} ${mutation.data.started === 1 ? 'workflow' : 'workflows'})`
+        ? lastMode === 'failed'
+          ? `Re-running failed jobs (${mutation.data.started} ${mutation.data.started === 1 ? 'workflow' : 'workflows'})`
+          : `Re-run started (${mutation.data.started} ${mutation.data.started === 1 ? 'workflow' : 'workflows'})`
         : 'Pipeline already running'
       : null;
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() =>
+      <RerunSplitButton
+        hasFailed={hasFailed}
+        disabled={disabled}
+        pending={mutation.isPending}
+        disabledReason={disabledReason}
+        allLabel="Re-run CI"
+        allTitle="Re-run all workflows for the latest commit (e.g. to redeploy the branch sandbox)"
+        failedTitle="Re-run failed jobs (and their dependents) for the latest commit"
+        placement="up"
+        align="left"
+        onRerun={(mode) => {
+          setLastMode(mode);
           mutation.mutate({
             repoNameWithOwner: pr.repoNameWithOwner,
             headSha: pr.headSha,
-          })
-        }
-        disabled={!enabled}
-        title={title}
-        style={{
-          height: 30,
-          padding: '0 12px',
-          borderRadius: 6,
-          border: '1px solid var(--line-2)',
-          background: 'var(--bg-1)',
-          color: 'var(--fg-1)',
-          fontSize: 12,
-          fontWeight: 600,
-          cursor: enabled ? 'pointer' : 'not-allowed',
-          opacity: enabled ? 1 : 0.45,
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 6,
+            mode,
+          });
         }}
-      >
-        {mutation.isPending ? (
-          <Loader2 size={12} className="spin" aria-hidden />
-        ) : (
-          <RotateCw size={12} aria-hidden />
-        )}
-        Re-run CI
-      </button>
+      />
       {statusText && (
         <span
           role={errorMessage ? 'alert' : 'status'}
