@@ -180,7 +180,7 @@ function latestReviewByLogin(pr: GqlPRSummary): Map<string, LatestReview> {
       });
     }
   };
-  for (const r of pr.reviews.nodes) apply(r);
+  for (const r of pr.reviews?.nodes ?? []) apply(r);
   // Standing verdicts can age out of reviews(last: N) on chatty PRs;
   // latestOpinionatedReviews carries them regardless of chat volume.
   for (const r of pr.latestOpinionatedReviews?.nodes ?? []) apply(r);
@@ -211,7 +211,7 @@ export function transformPR(
   }
 
   const requestedUsers: GqlUser[] = [];
-  for (const req of pr.reviewRequests.nodes) {
+  for (const req of pr.reviewRequests?.nodes ?? []) {
     const rr = req.requestedReviewer;
     if (!rr) continue;
     if ((rr as { __typename?: string }).__typename === 'User') {
@@ -277,7 +277,7 @@ export function transformPR(
   }
 
   const ciState =
-    pr.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null;
+    pr.commits.nodes?.[0]?.commit.statusCheckRollup?.state ?? null;
   const ciStatus = mapCI(ciState);
 
   const updatedMs = Date.parse(pr.updatedAt);
@@ -303,8 +303,8 @@ export function transformPR(
       lastCommentAt = ts;
     }
   };
-  for (const c of pr.comments.nodes) recordActivity(c.createdAt);
-  for (const r of pr.reviews.nodes) {
+  for (const c of pr.comments?.nodes ?? []) recordActivity(c.createdAt);
+  for (const r of pr.reviews?.nodes ?? []) {
     recordActivity(r.submittedAt);
     for (const ic of r.comments.nodes) recordActivity(ic.createdAt);
   }
@@ -314,8 +314,8 @@ export function transformPR(
     if (!at || !login || login === viewerLogin) return;
     if (!lastForeignCommentAt || Date.parse(at) > Date.parse(lastForeignCommentAt)) lastForeignCommentAt = at;
   };
-  for (const c of pr.comments.nodes) recordForeign(c.createdAt, c.author?.login);
-  for (const r of pr.reviews.nodes) {
+  for (const c of pr.comments?.nodes ?? []) recordForeign(c.createdAt, c.author?.login);
+  for (const r of pr.reviews?.nodes ?? []) {
     if (r.state === 'COMMENTED') recordForeign(r.submittedAt, r.author?.login);
     for (const c of r.comments.nodes) recordForeign(c.createdAt, r.author?.login);
   }
@@ -327,7 +327,7 @@ export function transformPR(
     url: pr.url,
     jiraTicketKey: findJiraTicketKey(pr.headRefName, pr.title, pr.body),
     isDraft: pr.isDraft,
-    mergeable: pr.mergeable,
+    mergeable: pr.mergeable ?? 'UNKNOWN',
     updatedAt: pr.updatedAt,
     createdAt: pr.createdAt,
     repoNameWithOwner: pr.repository.nameWithOwner,

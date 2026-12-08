@@ -324,17 +324,22 @@ export interface FetchOptions {
 
 export async function fetchDashboard(
   token: string,
-  opts: FetchOptions = { scope: 'inbox', orgs: [] }
+  opts: FetchOptions = { scope: 'inbox', orgs: [] },
+  signal?: AbortSignal
 ): Promise<GqlDashboardResponse> {
   const client = createClient(token);
   const teamSearchQuery = buildTeamSearchQuery(opts.orgs);
   const includeTeam = opts.scope === 'all' && teamSearchQuery.length > 0;
-  return client.request<GqlDashboardResponse>(DASHBOARD_QUERY, {
-    searchQuery: SEARCH_QUERY,
-    // Must be a valid non-empty string even when unused — @include is evaluated
-    // server-side but the variable is still validated as non-null String.
-    teamSearchQuery: teamSearchQuery || 'is:open is:pr',
-    includeTeam,
+  return client.request<GqlDashboardResponse>({
+    document: DASHBOARD_QUERY,
+    variables: {
+      searchQuery: SEARCH_QUERY,
+      // Must be a valid non-empty string even when unused — @include is evaluated
+      // server-side but the variable is still validated as non-null String.
+      teamSearchQuery: teamSearchQuery || 'is:open is:pr',
+      includeTeam,
+    },
+    signal,
   });
 }
 
@@ -396,39 +401,100 @@ export async function fetchConversation(token: string, id: string, signal?: Abor
   return result.node;
 }
 
+/**
+ * Lightweight PR fragment for recently merged PRs. Omits expensive resolvers
+ * (mergeability calculation, full review/comment history, statusCheckRollup,
+ * headRef, repo merge settings) so GitHub's GraphQL API doesn't 502/504 on
+ * 90-PR merged searches.
+ */
+const MERGED_PR_FIELDS = /* GraphQL */ `
+  fragment MergedPRFields on PullRequest {
+    id
+    number
+    title
+    url
+    isDraft
+    state
+    updatedAt
+    createdAt
+    mergedAt
+    additions
+    deletions
+    changedFiles
+    totalCommentsCount
+    body
+    headRefName
+    headRefOid
+    baseRefName
+    repository {
+      nameWithOwner
+      isArchived
+    }
+    author {
+      login
+      ... on User { avatarUrl }
+    }
+    latestOpinionatedReviews(last: 10) {
+      nodes {
+        id
+        author {
+          login
+          ... on User { avatarUrl }
+        }
+        state
+        submittedAt
+      }
+    }
+    commits(last: 1) {
+      totalCount
+    }
+    labels(first: 10) {
+      nodes { name color }
+    }
+  }
+`;
+
 export const MERGED_QUERY = /* GraphQL */ `
   query MergedPRs($mergedAuthoredQuery: String!, $mergedReviewedQuery: String!, $mergedTeamQuery: String!, $includeTeam: Boolean!) {
     viewer { login avatarUrl }
     mergedAuthored: search(query: $mergedAuthoredQuery, type: ISSUE, first: 30) {
       nodes {
-        ... on PullRequest { ...PRFields }
+        ... on PullRequest { ...MergedPRFields }
       }
     }
     mergedReviewed: search(query: $mergedReviewedQuery, type: ISSUE, first: 30) {
       nodes {
-        ... on PullRequest { ...PRFields }
+        ... on PullRequest { ...MergedPRFields }
       }
     }
     mergedTeam: search(query: $mergedTeamQuery, type: ISSUE, first: 30)
       @include(if: $includeTeam) {
       nodes {
-        ... on PullRequest { ...PRFields }
+        ... on PullRequest { ...MergedPRFields }
       }
     }
     rateLimit { cost remaining resetAt }
   }
-  ${PR_SUMMARY_FIELDS}
+  ${MERGED_PR_FIELDS}
 `;
 
-export async function fetchMerged(token: string, opts: FetchOptions): Promise<GqlDashboardResponse> {
+export async function fetchMerged(
+  token: string,
+  opts: FetchOptions,
+  signal?: AbortSignal
+): Promise<GqlDashboardResponse> {
   const teamQuery = buildMergedTeamQuery(opts.orgs);
   const result = await createClient(token).request<Omit<GqlDashboardResponse, 'reviewRequested' | 'viewer'> & {
     viewer: { login: string; avatarUrl: string };
-  }>(MERGED_QUERY, {
-    mergedAuthoredQuery: buildMergedAuthoredQuery(),
-    mergedReviewedQuery: buildMergedReviewedQuery(),
-    mergedTeamQuery: teamQuery || 'is:pr is:merged',
-    includeTeam: opts.scope === 'all' && Boolean(teamQuery),
+  }>({
+    document: MERGED_QUERY,
+    variables: {
+      mergedAuthoredQuery: buildMergedAuthoredQuery(),
+      mergedReviewedQuery: buildMergedReviewedQuery(),
+      mergedTeamQuery: teamQuery || 'is:pr is:merged',
+      includeTeam: opts.scope === 'all' && Boolean(teamQuery),
+    },
+    signal,
   });
   return { ...result, viewer: { ...result.viewer, pullRequests: { nodes: [] } }, reviewRequested: { nodes: [] } };
 }

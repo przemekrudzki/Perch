@@ -781,6 +781,7 @@ function ciTone(pr: DashboardPR): keyof typeof TONE_STYLE {
 }
 
 function ciValue(pr: DashboardPR): string {
+  if (pr.isMerged && pr.ciStatus === 'none') return 'See Checks';
   return pr.ciStatus === 'success'
     ? 'Passing'
     : pr.ciStatus === 'failure'
@@ -791,6 +792,7 @@ function ciValue(pr: DashboardPR): string {
 }
 
 function mergeableValue(pr: DashboardPR): string {
+  if (pr.isMerged) return 'Merged';
   return pr.mergeable === 'MERGEABLE'
     ? 'Clean'
     : pr.mergeable === 'CONFLICTING'

@@ -97,7 +97,7 @@ export interface GqlPullRequest {
   url: string;
   isDraft: boolean;
   state: PullRequestState;
-  mergeable: MergeableState;
+  mergeable?: MergeableState;
   updatedAt: string;
   createdAt: string;
   mergedAt: string | null;
@@ -117,9 +117,9 @@ export interface GqlPullRequest {
   repository: {
     nameWithOwner: string;
     isArchived: boolean;
-    mergeCommitAllowed: boolean;
-    squashMergeAllowed: boolean;
-    rebaseMergeAllowed: boolean;
+    mergeCommitAllowed?: boolean;
+    squashMergeAllowed?: boolean;
+    rebaseMergeAllowed?: boolean;
   };
   author: (GqlUser & { __typename?: string }) | null;
   assignees: { nodes: GqlUser[] };
@@ -127,7 +127,7 @@ export interface GqlPullRequest {
   reviews: { nodes: GqlReview[] };
   latestOpinionatedReviews?: { nodes: GqlOpinionatedReview[] };
   comments: { nodes: GqlIssueComment[] };
-  commits: { totalCount: number; nodes: GqlCommit[] };
+  commits: { totalCount: number; nodes?: GqlCommit[] };
   /**
    * Tip of the source branch. `target.committedDate` is the actual time
    * of the most recent commit pushed to the PR — used by the Stale
@@ -143,11 +143,15 @@ export type GqlConversation = Pick<GqlPullRequest, 'id' | 'createdAt' | 'body' |
   bodyHTML?: string;
 };
 
-export type GqlPRSummary = Omit<GqlPullRequest, 'reviews' | 'comments' | 'assignees'> & {
-  reviews: { nodes: (Omit<GqlReview, 'body' | 'bodyHTML' | 'comments'> & {
+export type GqlPRSummary = Omit<
+  GqlPullRequest,
+  'reviews' | 'comments' | 'assignees' | 'reviewRequests'
+> & {
+  reviewRequests?: { nodes: GqlReviewRequest[] };
+  reviews?: { nodes: (Omit<GqlReview, 'body' | 'bodyHTML' | 'comments'> & {
     comments: { nodes: Pick<GqlReviewComment, 'createdAt'>[] };
   })[] };
-  comments: { nodes: Pick<GqlIssueComment, 'createdAt' | 'author'>[] };
+  comments?: { nodes: Pick<GqlIssueComment, 'createdAt' | 'author'>[] };
 };
 
 export interface GqlDashboardResponse {

@@ -231,7 +231,7 @@ export function PRRow({
             total={Math.max(pr.reviewerCount, pr.approvalCount)}
           />
         </Tooltip>
-        <PipelineChip pr={pr} />
+        {!(pr.isMerged && pr.ciStatus === 'none') && <PipelineChip pr={pr} />}
         {sandbox && (
           <a
             href={sandbox}

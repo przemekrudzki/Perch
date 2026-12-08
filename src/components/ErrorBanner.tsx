@@ -5,13 +5,17 @@ export function ErrorBanner({
   tone = 'err',
   title,
   body,
+  detail,
   actionLabel,
+  actionDisabled = false,
   onAction,
 }: {
   tone?: LabelTone;
   title: string;
   body: string;
+  detail?: string;
   actionLabel?: string;
+  actionDisabled?: boolean;
   onAction?: () => void;
 }) {
   const t = TONE_STYLE[tone];
@@ -46,7 +50,7 @@ export function ErrorBanner({
       >
         !
       </span>
-      <div style={{ flex: 1 }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 12.5, color: t.c, fontWeight: 600 }}>{title}</div>
         <div
           style={{
@@ -58,9 +62,25 @@ export function ErrorBanner({
         >
           {body}
         </div>
+        {detail && (
+          <div
+            className="mono"
+            style={{
+              fontSize: 10.5,
+              color: 'var(--fg-3)',
+              marginTop: 4,
+              lineHeight: 1.35,
+              overflowWrap: 'anywhere',
+            }}
+          >
+            {detail}
+          </div>
+        )}
       </div>
       {actionLabel && (
         <button
+          type="button"
+          disabled={actionDisabled}
           onClick={onAction}
           style={{
             height: 26,
@@ -71,7 +91,9 @@ export function ErrorBanner({
             color: t.c,
             fontSize: 11.5,
             fontWeight: 500,
-            cursor: 'pointer',
+            cursor: actionDisabled ? 'not-allowed' : 'pointer',
+            opacity: actionDisabled ? 0.55 : 1,
+            flexShrink: 0,
           }}
         >
           {actionLabel}

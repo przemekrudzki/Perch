@@ -1,3 +1,5 @@
+import { redactToken } from './storage';
+
 /** GitHub's measured cost and remaining hourly GraphQL budget. */
 export interface PollingBudget {
   cost: number;
@@ -73,4 +75,98 @@ export function createDashboardPolling() {
       }
     },
   };
+}
+
+export interface FriendlyError {
+  body: string;
+  detail?: string;
+}
+
+function sanitizeErrorMessage(raw: string, token: string | null): string {
+  const redacted = token ? raw.split(token).join(redactToken(token)) : raw;
+  const compact = redacted.replace(/\s+/g, ' ').trim();
+  return compact.length > 180 ? `${compact.slice(0, 177)}…` : compact;
+}
+
+/**
+ * Translate raw browser / GraphQL fetch errors into an actionable explanation
+ * for dashboard banners while preserving a redacted technical detail line.
+ */
+export function describeGitHubError(
+  error: Error,
+  opts: {
+    token: string | null;
+    online?: boolean;
+    hasCachedData?: boolean;
+    now?: number;
+  }
+): FriendlyError {
+  const now = opts.now ?? Date.now();
+  const online =
+    opts.online ?? (typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const sanitized = sanitizeErrorMessage(
+    error.message || 'Unknown error',
+    opts.token
+  );
+  const cachedNote = opts.hasCachedData
+    ? ' Previously loaded PRs remain visible while Perch retries automatically.'
+    : '';
+
+  if (error instanceof PollingPausedError) {
+    const waitMs = Math.max(0, error.retryAt - now);
+    const waitMinutes = Math.ceil(waitMs / 60_000);
+    const when =
+      waitMinutes <= 1 ? 'in under a minute' : `in about ${waitMinutes} min`;
+    return {
+      body: `GitHub's API rate limit was reached. Auto-refresh is paused and will resume automatically ${when}.`,
+    };
+  }
+
+  if (/rate.?limit|secondary rate|abuse detection|\b429\b/i.test(sanitized)) {
+    return {
+      body: "GitHub's API rate limit was reached. Perch will back off automatically; switching from Team scope to My Inbox can also lower request volume.",
+      detail: sanitized,
+    };
+  }
+
+  if (online === false) {
+    return {
+      body: 'You appear to be offline. Perch will refresh automatically once your internet connection returns.',
+    };
+  }
+
+  if (/failed to fetch|load failed|networkerror|network request failed/i.test(sanitized)) {
+    return {
+      body: `Couldn't reach api.github.com. This usually happens due to a brief Wi-Fi/VPN drop or laptop wake-up, a GitHub gateway timeout (502/504), or a browser extension blocking api.github.com.${cachedNote}`,
+      detail: sanitized,
+    };
+  }
+
+  if (/\b50[0234]\b|bad gateway|gateway timeout|service unavailable|timed?\s*out|something went wrong/i.test(sanitized)) {
+    return {
+      body: `GitHub returned a temporary server error. This is on GitHub's side — Perch will retry automatically, or check githubstatus.com if it keeps happening.${cachedNote}`,
+      detail: sanitized,
+    };
+  }
+
+  if (/\b401\b|bad credentials/i.test(sanitized)) {
+    return {
+      body: "GitHub rejected your Personal Access Token. Check that it hasn't expired or been revoked, then update it in Settings.",
+    };
+  }
+
+  if (/\b403\b|forbidden|saml|sso|resource not accessible/i.test(sanitized)) {
+    if (/saml|sso/i.test(sanitized)) {
+      return {
+        body: 'Your organization requires SAML SSO authorization for this Personal Access Token. Authorize the token for your org on GitHub.',
+        detail: sanitized,
+      };
+    }
+    return {
+      body: 'Your token lacks permission for one or more repositories. Classic tokens need the "repo" scope; fine-grained tokens need "Pull requests: Read".',
+      detail: sanitized,
+    };
+  }
+
+  return { body: sanitized };
 }

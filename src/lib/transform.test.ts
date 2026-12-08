@@ -768,4 +768,67 @@ describe('transformDashboard', () => {
     expect(out.prs[0]!.id).toBe('TEAM_MERGED');
     expect(out.prs[0]!.isMerged).toBe(true);
   });
+
+  it('transforms slim merged PR nodes without expensive open-PR fields', () => {
+    const slimMerged: GqlPRSummary = {
+      id: 'SLIM_MERGED',
+      number: 42,
+      title: 'Slim merged PR',
+      url: 'https://github.com/acme/repo/pull/42',
+      isDraft: false,
+      state: 'MERGED',
+      updatedAt: '2026-04-22T10:00:00Z',
+      createdAt: '2026-04-21T10:00:00Z',
+      mergedAt: '2026-04-22T10:00:00Z',
+      additions: 10,
+      deletions: 2,
+      changedFiles: 3,
+      totalCommentsCount: 4,
+      body: '',
+      headRefName: 'feat/slim',
+      headRefOid: 'deadbeef',
+      baseRefName: 'main',
+      repository: {
+        nameWithOwner: 'acme/repo',
+        isArchived: false,
+      },
+      author: { login: 'alice', avatarUrl: 'https://example.com/a.png' },
+      latestOpinionatedReviews: {
+        nodes: [
+          {
+            id: 'rev1',
+            author: { login: 'bob', avatarUrl: 'https://example.com/b.png' },
+            state: 'APPROVED',
+            submittedAt: '2026-04-22T09:50:00Z',
+          },
+        ],
+      },
+      commits: { totalCount: 2 },
+      labels: { nodes: [] },
+    };
+
+    const res: GqlDashboardResponse = {
+      viewer: {
+        login: 'me',
+        avatarUrl: '',
+        pullRequests: { nodes: [] },
+      },
+      reviewRequested: { nodes: [] },
+      mergedAuthored: { nodes: [slimMerged] },
+      mergedReviewed: { nodes: [] },
+      rateLimit: { cost: 1, remaining: 5000, resetAt: new Date().toISOString() },
+    };
+
+    const out = transformDashboard(res);
+    expect(out.prs).toHaveLength(1);
+    const pr = out.prs[0]!;
+    expect(pr.isMerged).toBe(true);
+    expect(pr.mergedAt).toBe('2026-04-22T10:00:00Z');
+    expect(pr.mergeable).toBe('UNKNOWN');
+    expect(pr.ciStatus).toBe('none');
+    expect(pr.approvalCount).toBe(1);
+    expect(pr.commentCount).toBe(4);
+    expect(pr.commitCount).toBe(2);
+    expect(pr.reviewers[0]?.avatarUrl).toBe('https://example.com/b.png');
+  });
 });

@@ -17,7 +17,7 @@ import { HelpOverlay } from './HelpOverlay';
 import { LoadingSkeleton } from './LoadingSkeleton';
 import { ErrorBanner } from './ErrorBanner';
 import { bucketize, flattenForNav } from '../lib/bucketing';
-import { redactToken } from '../lib/storage';
+import { describeGitHubError } from '../lib/polling';
 import { filterPRs } from '../lib/filtering';
 import type { DashboardPR, DashboardUser } from '../types/dashboard';
 
@@ -235,7 +235,23 @@ export function Dashboard() {
 
         {query.data && <HeadlineBand buckets={buckets} />}
         {query.mergedLoading && <div role="status" style={{ padding: 12, color: 'var(--fg-2)' }}>Loading recently merged PRs…</div>}
-        {query.mergedError && <ErrorBanner tone="warn" title="Couldn't refresh recently merged PRs" body={(query.mergedError.message.split(token || '\0').join(token ? redactToken(token) : ''))} actionLabel="Retry" onAction={() => void query.retryMerged()} />}
+        {query.mergedError && !(query.error && (isAuthError || isRateLimited)) && (() => {
+          const info = describeGitHubError(query.mergedError, {
+            token,
+            hasCachedData: query.hasMergedData,
+          });
+          return (
+            <ErrorBanner
+              tone="warn"
+              title="Couldn't refresh recently merged PRs"
+              body={info.body}
+              detail={info.detail}
+              actionLabel={query.mergedFetching ? 'Retrying…' : 'Retry'}
+              actionDisabled={query.mergedFetching}
+              onAction={() => void query.retryMerged()}
+            />
+          );
+        })()}
 
         {query.error && isAuthError && (
           <ErrorBanner
@@ -247,23 +263,35 @@ export function Dashboard() {
           />
         )}
 
-        {query.error && isRateLimited && (
-          <ErrorBanner
-            tone="warn"
-            title="Hitting GitHub's rate limit"
-            body="Auto-refresh paused. It will resume automatically once the rate window resets."
-          />
-        )}
+        {query.error && isRateLimited && (() => {
+          const info = describeGitHubError(query.error, { token });
+          return (
+            <ErrorBanner
+              tone="warn"
+              title="Hitting GitHub's rate limit"
+              body={info.body}
+              detail={info.detail}
+            />
+          );
+        })()}
 
-        {query.error && !isAuthError && !isRateLimited && (
-          <ErrorBanner
-            tone="err"
-            title="Couldn't reach GitHub"
-            body={query.error.message}
-            actionLabel="Retry"
-            onAction={() => void query.refetch()}
-          />
-        )}
+        {query.error && !isAuthError && !isRateLimited && (() => {
+          const info = describeGitHubError(query.error, {
+            token,
+            hasCachedData: Boolean(query.data),
+          });
+          return (
+            <ErrorBanner
+              tone="err"
+              title="Couldn't reach GitHub"
+              body={info.body}
+              detail={info.detail}
+              actionLabel={query.isFetching ? 'Retrying…' : 'Retry'}
+              actionDisabled={query.isFetching}
+              onAction={() => void query.refetch()}
+            />
+          );
+        })()}
 
         <div
           className="scroll-zone"

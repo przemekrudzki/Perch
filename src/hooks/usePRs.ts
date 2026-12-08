@@ -23,6 +23,14 @@ interface Args {
   notificationsEnabled?: boolean;
 }
 
+function shouldRetryQuery(failureCount: number, err: Error): boolean {
+  if (err instanceof PollingPausedError) return false;
+  const msg = String(err?.message ?? err);
+  if (msg.toLowerCase().includes('bad credentials')) return false;
+  if (/\b401\b/.test(msg)) return false;
+  return failureCount < 2;
+}
+
 export function usePRs({
   token,
   scope,
@@ -44,12 +52,12 @@ export function usePRs({
     refetchIntervalInBackground: notificationsEnabled,
     refetchOnWindowFocus: true,
     staleTime: 15_000,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!token) throw new Error('Missing token');
       const res = await polling.run('open', () => fetchDashboard(token, {
         scope: effectiveScope,
         orgs,
-      }));
+      }, signal));
       const { viewer, prs, rateLimit } = transformDashboard(res);
       return {
         viewer,
@@ -59,13 +67,7 @@ export function usePRs({
         fetchedAt: Date.now(),
       };
     },
-    retry: (failureCount, err) => {
-      if (err instanceof PollingPausedError) return false;
-      const msg = String(err?.message ?? err);
-      if (msg.toLowerCase().includes('bad credentials')) return false;
-      if (msg.includes('401')) return false;
-      return failureCount < 2;
-    },
+    retry: shouldRetryQuery,
   });
   const merged = useQuery({
     queryKey: ['dashboard', token, effectiveScope, orgs.join(','), 'merged'],
@@ -73,11 +75,16 @@ export function usePRs({
     refetchInterval: () => polling.interval('merged', 5 * 60_000),
     refetchIntervalInBackground: notificationsEnabled,
     staleTime: 5 * 60_000,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!token) throw new Error('Missing token');
-      return transformDashboard(await polling.run('merged', () => fetchMerged(token, { scope: effectiveScope, orgs })));
+      return transformDashboard(
+        await polling.run('merged', () =>
+          fetchMerged(token, { scope: effectiveScope, orgs }, signal)
+        )
+      );
     },
-    retry: false,
+    retry: shouldRetryQuery,
+    retryDelay: (attempt) => Math.min(2_000 * 2 ** attempt, 10_000),
   });
   const data = useMemo(() => {
     if (!open.data) return undefined;
@@ -99,6 +106,8 @@ export function usePRs({
     refetch,
     mergedError: merged.error,
     mergedLoading: merged.isLoading,
+    mergedFetching: merged.isFetching,
+    hasMergedData: Boolean(merged.data),
     retryMerged: merged.refetch,
   };
 

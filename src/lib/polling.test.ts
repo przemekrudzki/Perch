@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { budgetInterval, createDashboardPolling, PollingPausedError, rateLimitRetryAt } from './polling';
+import {
+  budgetInterval,
+  createDashboardPolling,
+  describeGitHubError,
+  PollingPausedError,
+  rateLimitRetryAt,
+} from './polling';
 
 const now = Date.parse('2026-11-06T12:00:00Z');
 const budget = { cost: 5, remaining: 4000, resetAt: new Date(now + 3_600_000).toISOString() };
@@ -46,5 +52,79 @@ describe('budget-aware polling', () => {
     await polling.run('merged', async () => ({ rateLimit: { ...budget, cost: 2, remaining: 2100 } }));
     expect(polling.interval('open', 15_000)).toBe(140_400);
     expect(polling.interval('merged', 300_000)).toBe(300_000);
+  });
+});
+
+describe('describeGitHubError', () => {
+  it('shows remaining wait time for PollingPausedError', () => {
+    const res = describeGitHubError(new PollingPausedError(now + 180_000), {
+      token: null,
+      now,
+    });
+    expect(res.body).toContain('in about 3 min');
+    expect(res.detail).toBeUndefined();
+  });
+
+  it('detects offline state before generic network error', () => {
+    const res = describeGitHubError(new Error('Failed to fetch'), {
+      token: null,
+      online: false,
+    });
+    expect(res.body).toContain('offline');
+    expect(res.detail).toBeUndefined();
+  });
+
+  it('explains Failed to fetch / Load failed and mentions cached PRs when available', () => {
+    const withoutCache = describeGitHubError(new Error('Failed to fetch'), {
+      token: null,
+      online: true,
+      hasCachedData: false,
+    });
+    expect(withoutCache.body).toContain('api.github.com');
+    expect(withoutCache.body).toContain('502/504');
+    expect(withoutCache.body).not.toContain('Previously loaded PRs');
+    expect(withoutCache.detail).toBe('Failed to fetch');
+
+    const withCache = describeGitHubError(new Error('Load failed'), {
+      token: null,
+      online: true,
+      hasCachedData: true,
+    });
+    expect(withCache.body).toContain('Previously loaded PRs remain visible');
+    expect(withCache.detail).toBe('Load failed');
+  });
+
+  it('explains GitHub 5xx / gateway timeout errors', () => {
+    const res = describeGitHubError(new Error('504 Gateway Timeout'), {
+      token: null,
+      hasCachedData: true,
+    });
+    expect(res.body).toContain('temporary server error');
+    expect(res.body).toContain('githubstatus.com');
+    expect(res.body).toContain('Previously loaded PRs remain visible');
+    expect(res.detail).toBe('504 Gateway Timeout');
+  });
+
+  it('explains 401 and 403 SAML SSO errors', () => {
+    const auth = describeGitHubError(new Error('401 Bad credentials'), {
+      token: null,
+    });
+    expect(auth.body).toContain('Personal Access Token');
+
+    const sso = describeGitHubError(
+      new Error('403 Resource protected by organization SAML enforcement'),
+      { token: null }
+    );
+    expect(sso.body).toContain('SAML SSO');
+  });
+
+  it('redacts tokens in fallback and detail strings', () => {
+    const token = 'ghp_secret123456';
+    const res = describeGitHubError(
+      new Error(`Unexpected failure for ${token}`),
+      { token }
+    );
+    expect(res.body).not.toContain(token);
+    expect(res.body).toContain('ghp_…3456');
   });
 });
