@@ -64,7 +64,12 @@ const PR_SUMMARY_FIELDS = /* GraphQL */ `
         comments(last: 1) { nodes { createdAt } }
       }
     }
-    comments(last: 5) { nodes { createdAt author { login } } }
+    earlyComments: comments(first: 5) {
+      nodes { createdAt updatedAt author { login } body }
+    }
+    comments(last: 5) {
+      nodes { createdAt updatedAt author { login } body }
+    }
     commits(last: 1) {
       totalCount
       nodes {

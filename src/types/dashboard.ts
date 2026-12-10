@@ -16,6 +16,17 @@ export type LabelTone = 'err' | 'warn' | 'ok' | 'info' | 'violet' | 'neutral';
 
 export type MergeMethod = 'MERGE' | 'SQUASH' | 'REBASE';
 
+export interface GreptileReview {
+  /** Confidence score on Greptile's 0–5 scale. */
+  score: number;
+  /** Optional impact label, e.g. "High impact", "Medium impact", "Low impact". */
+  impact?: string;
+  /** Optional concise verdict/rationale line extracted from Greptile's summary comment. */
+  summary?: string;
+  /** Optional commit SHA from Greptile's "Last reviewed commit" footer. */
+  reviewedCommitSha?: string;
+}
+
 export interface DashboardUser {
   login: string;
   avatarUrl?: string;
@@ -70,6 +81,8 @@ export interface DashboardPR {
   url: string;
   /** Kritik Jira ticket inferred from branch, title, or description. */
   jiraTicketKey: string | null;
+  /** Latest Greptile review confidence score, if Greptile commented. */
+  greptile: GreptileReview | null;
   isDraft: boolean;
   mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
   updatedAt: string;

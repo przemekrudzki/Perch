@@ -75,6 +75,13 @@ export interface GqlIssueComment {
   createdAt: string;
 }
 
+export interface GqlSummaryComment {
+  createdAt: string;
+  updatedAt?: string;
+  author: GqlUser | null;
+  body?: string;
+}
+
 export interface GqlLabel {
   name: string;
   color: string;
@@ -151,7 +158,8 @@ export type GqlPRSummary = Omit<
   reviews?: { nodes: (Omit<GqlReview, 'body' | 'bodyHTML' | 'comments'> & {
     comments: { nodes: Pick<GqlReviewComment, 'createdAt'>[] };
   })[] };
-  comments?: { nodes: Pick<GqlIssueComment, 'createdAt' | 'author'>[] };
+  earlyComments?: { nodes: GqlSummaryComment[] };
+  comments?: { nodes: GqlSummaryComment[] };
 };
 
 export interface GqlDashboardResponse {

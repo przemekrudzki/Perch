@@ -830,5 +830,80 @@ describe('transformDashboard', () => {
     expect(pr.commentCount).toBe(4);
     expect(pr.commitCount).toBe(2);
     expect(pr.reviewers[0]?.avatarUrl).toBe('https://example.com/b.png');
+    expect(pr.greptile).toBeNull();
+  });
+
+  it('extracts Greptile confidence score from earlyComments and excludes greptile-apps from reviewers', () => {
+    const summary: GqlPRSummary = {
+      ...makeGqlPR({ id: 'GREPTILE_EARLY' }),
+      reviews: {
+        nodes: [
+          {
+            id: 'R_GREPTILE',
+            author: { login: 'greptile-apps' },
+            state: 'COMMENTED',
+            submittedAt: '2026-12-10T05:06:21Z',
+            comments: { nodes: [] },
+          },
+          {
+            id: 'R_HUMAN',
+            author: { login: 'bob' },
+            state: 'APPROVED',
+            submittedAt: '2026-12-10T05:15:00Z',
+            comments: { nodes: [] },
+          },
+        ],
+      },
+      earlyComments: {
+        nodes: [
+          {
+            createdAt: '2026-12-10T05:06:16Z',
+            updatedAt: '2026-12-10T05:06:16Z',
+            author: { login: 'greptile-apps' },
+            body: '<!-- greptile_summary -->\n\n<h2>Confidence Score: 4/5</h2>\n\n**[Medium impact]** Needs minor cleanup.\n\n<!-- greptile_confidence_score:4 -->',
+          },
+        ],
+      },
+      comments: {
+        nodes: [
+          {
+            createdAt: '2026-12-10T06:00:00Z',
+            author: { login: 'bob' },
+            body: 'Looks good to me!',
+          },
+        ],
+      },
+    };
+    const response = makeResponse([]);
+    response.viewer.pullRequests.nodes = [summary];
+    const pr = transformDashboard(response).prs[0]!;
+    expect(pr.greptile).toEqual({
+      score: 4,
+      impact: 'Medium impact',
+      summary: 'Needs minor cleanup.',
+    });
+    expect(pr.reviewerCount).toBe(1);
+    expect(pr.reviewers.map((r) => r.login)).toEqual(['bob']);
+  });
+
+  it('extracts Greptile confidence score from comments and returns null when absent', () => {
+    const withComment: GqlPRSummary = {
+      ...makeGqlPR({ id: 'GREPTILE_LATE' }),
+      comments: {
+        nodes: [
+          {
+            createdAt: '2026-12-10T06:00:00Z',
+            author: { login: 'greptile-apps-staging' },
+            body: '<h2>Confidence Score: 5/5</h2><!-- greptile_confidence_score:5 -->',
+          },
+        ],
+      },
+    };
+    const withoutGreptile: GqlPRSummary = makeGqlPR({ id: 'NO_GREPTILE' });
+    const response = makeResponse([]);
+    response.viewer.pullRequests.nodes = [withComment, withoutGreptile];
+    const out = transformDashboard(response);
+    expect(out.prs[0]!.greptile).toEqual({ score: 5 });
+    expect(out.prs[1]!.greptile).toBeNull();
   });
 });

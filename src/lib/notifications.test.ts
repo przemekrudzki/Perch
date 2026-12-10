@@ -26,6 +26,7 @@ function makePR(overrides: Partial<DashboardPR> = {}): DashboardPR {
     title: 'Example PR',
     url: 'https://github.com/example/repo/pull/1',
     jiraTicketKey: null,
+    greptile: null,
     isDraft: false,
     mergeable: 'MERGEABLE',
     updatedAt: new Date(now).toISOString(),

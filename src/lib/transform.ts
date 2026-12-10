@@ -19,6 +19,7 @@ import type {
   TimelineEventKind,
 } from '../types/dashboard';
 import { findJiraTicketKey } from './jira';
+import { extractGreptileReview } from './greptile';
 
 const AV_KEYS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
@@ -28,7 +29,12 @@ const AV_KEYS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
  * the convention. Maintain an explicit allowlist for those, in
  * addition to the `[bot]` suffix matcher. Compared case-insensitively.
  */
-const KNOWN_BOT_LOGINS = new Set<string>(['cursor', 'coderabbitai']);
+const KNOWN_BOT_LOGINS = new Set<string>([
+  'cursor',
+  'coderabbitai',
+  'greptile-apps',
+  'greptile-apps-staging',
+]);
 
 /**
  * GitHub Apps post reviews under a `<name>[bot]` login. They aren't
@@ -320,12 +326,18 @@ export function transformPR(
     for (const c of r.comments.nodes) recordForeign(c.createdAt, r.author?.login);
   }
 
+  const greptile = extractGreptileReview([
+    ...(pr.earlyComments?.nodes ?? []),
+    ...(pr.comments?.nodes ?? []),
+  ]);
+
   return {
     id: pr.id,
     number: pr.number,
     title: pr.title,
     url: pr.url,
     jiraTicketKey: findJiraTicketKey(pr.headRefName, pr.title, pr.body),
+    greptile,
     isDraft: pr.isDraft,
     mergeable: pr.mergeable ?? 'UNKNOWN',
     updatedAt: pr.updatedAt,

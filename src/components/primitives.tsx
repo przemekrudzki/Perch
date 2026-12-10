@@ -240,6 +240,89 @@ export function ApprovalChip({
   );
 }
 
+const CONFIDENCE_BARS = [
+  { x: 0, h: 4 },
+  { x: 3.5, h: 5.5 },
+  { x: 7, h: 7 },
+  { x: 10.5, h: 8.5 },
+  { x: 14, h: 10 },
+];
+
+/**
+ * Compact 5-bar confidence meter + X/5 chip for Greptile PR review scores.
+ * Uses 4 semantic tiers so 5/5 stands out while 4/5 stays calm and scannable.
+ */
+export function GreptileConfidenceChip({ score }: { score: number }) {
+  const clamped = Math.max(0, Math.min(5, Math.round(score)));
+  const style =
+    clamped >= 5
+      ? {
+          background: 'var(--ok-bg)',
+          border: '1px solid var(--ok-line)',
+          color: 'var(--ok)',
+          barColor: 'var(--ok)',
+        }
+      : clamped === 4
+        ? {
+            background: 'var(--bg-2)',
+            border: '1px solid var(--line-2)',
+            color: 'var(--fg-1)',
+            barColor: 'var(--ok)',
+          }
+        : clamped === 3
+          ? {
+              background: 'var(--warn-bg)',
+              border: '1px solid var(--warn-line)',
+              color: 'var(--warn)',
+              barColor: 'var(--warn)',
+            }
+          : {
+              background: 'var(--err-bg)',
+              border: '1px solid var(--err-line)',
+              color: 'var(--err)',
+              barColor: 'var(--err)',
+            };
+
+  return (
+    <span
+      aria-label={`Greptile confidence ${clamped} out of 5`}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 5,
+        height: 20,
+        padding: '0 7px',
+        borderRadius: 4,
+        border: style.border,
+        background: style.background,
+        color: style.color,
+        fontSize: 11,
+        fontWeight: 600,
+        fontFamily: 'var(--font-mono)',
+        fontVariantNumeric: 'tabular-nums',
+        whiteSpace: 'nowrap',
+        flexShrink: 0,
+      }}
+    >
+      <svg width="16" height="10" viewBox="0 0 16 10" fill="none" aria-hidden="true">
+        {CONFIDENCE_BARS.map((bar, i) => (
+          <rect
+            key={bar.x}
+            x={bar.x}
+            y={10 - bar.h}
+            width="2"
+            height={bar.h}
+            rx="0.75"
+            fill={style.barColor}
+            opacity={i < clamped ? 1 : 0.22}
+          />
+        ))}
+      </svg>
+      {clamped}/5
+    </span>
+  );
+}
+
 export function CIStatusChip({
   state,
   compact = false,
