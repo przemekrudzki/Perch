@@ -74,13 +74,7 @@ const PR_SUMMARY_FIELDS = /* GraphQL */ `
       totalCount
       nodes {
         commit {
-          statusCheckRollup {
-            state
-            contexts {
-              checkRunCountsByState { state count }
-              statusContextCountsByState { state count }
-            }
-          }
+          statusCheckRollup { state }
         }
       }
     }

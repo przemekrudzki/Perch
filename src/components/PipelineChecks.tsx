@@ -16,7 +16,6 @@ import {
   useRerunWorkflowRun,
 } from '../hooks/useRerunPipeline';
 import {
-  classifyPipelineItem,
   pipelineDuration,
   summarizeJobs,
   type PipelineJob,
@@ -34,30 +33,28 @@ import { useBreakpoint } from '../hooks/useBreakpoint';
 import { CIStatusChip } from './primitives';
 
 function status(item: Pick<PipelineStep, 'status' | 'conclusion'>) {
-  switch (classifyPipelineItem(item)) {
-    case 'success':
+  if (item.status === 'completed') {
+    if (item.conclusion === 'success')
       return { label: 'Passed', color: 'var(--ok)', Icon: CircleCheck };
-    case 'failure':
+    if (['skipped', 'neutral', 'cancelled'].includes(item.conclusion ?? ''))
       return {
         label: item.conclusion!,
-        color: 'var(--err)',
-        Icon: CircleX,
-      };
-    case 'neutral':
-      return {
-        label: item.conclusion ?? 'Completed',
         color: 'var(--fg-2)',
         Icon: MinusCircle,
       };
-    case 'running':
-      return { label: 'Running', color: 'var(--warn)', Icon: Loader2 };
-    case 'queued':
-      return {
+    return {
+      label: item.conclusion ?? 'Completed',
+      color: 'var(--err)',
+      Icon: CircleX,
+    };
+  }
+  return item.status === 'in_progress'
+    ? { label: 'Running', color: 'var(--warn)', Icon: Loader2 }
+    : {
         label: item.status === 'waiting' ? 'Waiting' : 'Queued',
         color: 'var(--fg-2)',
         Icon: Clock3,
       };
-  }
 }
 function StatusIcon({
   item,

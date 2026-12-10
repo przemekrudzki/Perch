@@ -1,4 +1,4 @@
-import { isFailedRun, planRerun, type GhWorkflowRun } from './rerun';
+import { planRerun, type GhWorkflowRun } from './rerun';
 
 export interface PipelineStep {
   name: string;
@@ -17,28 +17,6 @@ export interface PipelineRun extends GhWorkflowRun {
   conclusion: string | null;
   html_url: string;
   jobs: PipelineJob[];
-}
-
-export type PipelineItemOutcome =
-  | 'success'
-  | 'failure'
-  | 'neutral'
-  | 'running'
-  | 'queued';
-
-/**
- * Classify a workflow run, job, or step for icon/label rendering so only real
- * terminal failures (`failure`, `timed_out`, `startup_failure`) report as failed.
- */
-export function classifyPipelineItem(
-  item: Pick<PipelineStep, 'status' | 'conclusion'>,
-): PipelineItemOutcome {
-  if (item.status === 'completed') {
-    if (item.conclusion === 'success') return 'success';
-    if (isFailedRun(item)) return 'failure';
-    return 'neutral';
-  }
-  return item.status === 'in_progress' ? 'running' : 'queued';
 }
 
 export function summarizeJobs(jobs: PipelineJob[]) {
