@@ -1,11 +1,14 @@
 import type { PollingBudget } from './polling';
 import type {
+  CheckRunState,
   GqlDashboardResponse,
   GqlLabel,
   GqlPRSummary,
   GqlConversation,
+  GqlStatusCheckRollup,
   GqlUser,
   ReviewState,
+  StatusState,
 } from '../types/github';
 import type {
   ApprovalState,
@@ -134,6 +137,80 @@ function mapCI(state: string | null | undefined): CIStatus {
     default:
       return 'none';
   }
+}
+
+const FAILING_CHECK_STATES = new Set<CheckRunState>([
+  'FAILURE',
+  'TIMED_OUT',
+  'STARTUP_FAILURE',
+]);
+const PENDING_CHECK_STATES = new Set<CheckRunState>([
+  'IN_PROGRESS',
+  'QUEUED',
+  'PENDING',
+  'REQUESTED',
+  'WAITING',
+]);
+const SKIPPED_OR_NEUTRAL_CHECK_STATES = new Set<CheckRunState>([
+  'SKIPPED',
+  'NEUTRAL',
+]);
+const FAILING_STATUS_STATES = new Set<StatusState>(['FAILURE', 'ERROR']);
+const PENDING_STATUS_STATES = new Set<StatusState>(['PENDING', 'EXPECTED']);
+
+/**
+ * Derive PR CI status from per-state check/status counts when available.
+ * GitHub's coarse `statusCheckRollup.state` collapses non-failure terminal
+ * conclusions (e.g. `CANCELLED`, `ACTION_REQUIRED`, or superseded runs) into
+ * `FAILURE`, so inspecting `checkRunCountsByState` ensures only real failures
+ * render red. Falls back to `rollup.state` when `contexts` is absent.
+ */
+export function resolveCIStatus(
+  rollup: GqlStatusCheckRollup | null | undefined
+): CIStatus {
+  if (!rollup) return 'none';
+
+  const checkRuns = (rollup.contexts?.checkRunCountsByState ?? []).filter(
+    (entry) => entry.count > 0
+  );
+  const statusContexts = (
+    rollup.contexts?.statusContextCountsByState ?? []
+  ).filter((entry) => entry.count > 0);
+
+  if (checkRuns.length === 0 && statusContexts.length === 0) {
+    return mapCI(rollup.state);
+  }
+
+  if (
+    checkRuns.some((entry) => FAILING_CHECK_STATES.has(entry.state)) ||
+    statusContexts.some((entry) => FAILING_STATUS_STATES.has(entry.state))
+  ) {
+    return 'failure';
+  }
+
+  if (
+    checkRuns.some((entry) => PENDING_CHECK_STATES.has(entry.state)) ||
+    statusContexts.some((entry) => PENDING_STATUS_STATES.has(entry.state))
+  ) {
+    return 'pending';
+  }
+
+  if (
+    checkRuns.some((entry) => entry.state === 'SUCCESS') ||
+    statusContexts.some((entry) => entry.state === 'SUCCESS')
+  ) {
+    return 'success';
+  }
+
+  if (
+    checkRuns.length > 0 &&
+    statusContexts.length === 0 &&
+    checkRuns.every((entry) => SKIPPED_OR_NEUTRAL_CHECK_STATES.has(entry.state))
+  ) {
+    return 'success';
+  }
+
+  return 'none';
 }
 
 interface LatestReview {
@@ -282,9 +359,9 @@ export function transformPR(
     });
   }
 
-  const ciState =
-    pr.commits.nodes?.[0]?.commit.statusCheckRollup?.state ?? null;
-  const ciStatus = mapCI(ciState);
+  const ciStatus = resolveCIStatus(
+    pr.commits.nodes?.[0]?.commit.statusCheckRollup
+  );
 
   const updatedMs = Date.parse(pr.updatedAt);
   const waitingTimeMs = Math.max(0, Date.now() - updatedMs);

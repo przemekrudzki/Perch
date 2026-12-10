@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  classifyPipelineItem,
   fetchPipeline,
   pipelineDuration,
   summarizeJobs,
@@ -161,5 +162,24 @@ describe('pipeline progress', () => {
     expect(runs.map((r) => r.id)).toEqual([10, 20]);
     expect(runs[0]!.jobs[0]!.id).toBe(100);
     expect(runs[1]!.jobs[0]!.id).toBe(200);
+  });
+
+  it('classifies only real failed conclusions as failure', () => {
+    expect(classifyPipelineItem({ status: 'completed', conclusion: 'success' })).toBe('success');
+
+    expect(classifyPipelineItem({ status: 'completed', conclusion: 'failure' })).toBe('failure');
+    expect(classifyPipelineItem({ status: 'completed', conclusion: 'timed_out' })).toBe('failure');
+    expect(classifyPipelineItem({ status: 'completed', conclusion: 'startup_failure' })).toBe('failure');
+
+    expect(classifyPipelineItem({ status: 'completed', conclusion: 'skipped' })).toBe('neutral');
+    expect(classifyPipelineItem({ status: 'completed', conclusion: 'neutral' })).toBe('neutral');
+    expect(classifyPipelineItem({ status: 'completed', conclusion: 'cancelled' })).toBe('neutral');
+    expect(classifyPipelineItem({ status: 'completed', conclusion: 'stale' })).toBe('neutral');
+    expect(classifyPipelineItem({ status: 'completed', conclusion: 'action_required' })).toBe('neutral');
+    expect(classifyPipelineItem({ status: 'completed', conclusion: null })).toBe('neutral');
+
+    expect(classifyPipelineItem({ status: 'in_progress', conclusion: null })).toBe('running');
+    expect(classifyPipelineItem({ status: 'queued', conclusion: null })).toBe('queued');
+    expect(classifyPipelineItem({ status: 'waiting', conclusion: null })).toBe('queued');
   });
 });

@@ -16,6 +16,31 @@ export type StatusState =
   | 'PENDING'
   | 'SUCCESS';
 
+export type CheckRunState =
+  | 'ACTION_REQUIRED'
+  | 'CANCELLED'
+  | 'COMPLETED'
+  | 'FAILURE'
+  | 'IN_PROGRESS'
+  | 'NEUTRAL'
+  | 'PENDING'
+  | 'QUEUED'
+  | 'REQUESTED'
+  | 'SKIPPED'
+  | 'STALE'
+  | 'STARTUP_FAILURE'
+  | 'SUCCESS'
+  | 'TIMED_OUT'
+  | 'WAITING';
+
+export interface GqlStatusCheckRollup {
+  state: StatusState;
+  contexts?: {
+    checkRunCountsByState?: { state: CheckRunState; count: number }[] | null;
+    statusContextCountsByState?: { state: StatusState; count: number }[] | null;
+  } | null;
+}
+
 export type MergeableState = 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
 
 export type PullRequestState = 'OPEN' | 'CLOSED' | 'MERGED';
@@ -93,7 +118,7 @@ export interface GqlReviewRequest {
 
 export interface GqlCommit {
   commit: {
-    statusCheckRollup: { state: StatusState } | null;
+    statusCheckRollup: GqlStatusCheckRollup | null;
   };
 }
 
