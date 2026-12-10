@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  extractGreptileFromTimeline,
   extractGreptileReview,
   isGreptileLogin,
+  isGreptileOutdated,
   parseGreptileReview,
 } from './greptile';
+import type { TimelineEvent } from '../types/dashboard';
 import type { GqlSummaryComment } from '../types/github';
 
 const KRITIK_PR_2376_BODY = `<!-- greptile_summary -->
@@ -178,5 +181,75 @@ describe('extractGreptileReview', () => {
     const result = extractGreptileReview([summaryComment, summaryComment]);
     expect(result?.score).toBe(4);
     expect(result?.impact).toBe('Medium impact');
+  });
+});
+
+describe('isGreptileOutdated', () => {
+  it('returns false when SHAs match (full or prefix) or either is missing', () => {
+    expect(
+      isGreptileOutdated(
+        { score: 4, reviewedCommitSha: 'd56ab84a1b15' },
+        'D56AB84A1B15228EBBC7BD37C2EEC23B22E5F456'
+      )
+    ).toBe(false);
+    expect(
+      isGreptileOutdated(
+        { score: 4, reviewedCommitSha: 'd56ab84a1b15228ebbc7bd37c2eec23b22e5f456' },
+        'd56ab84'
+      )
+    ).toBe(false);
+    expect(isGreptileOutdated({ score: 4 }, 'd56ab84')).toBe(false);
+    expect(
+      isGreptileOutdated({ score: 4, reviewedCommitSha: 'd56ab84' }, '')
+    ).toBe(false);
+  });
+
+  it('returns true when reviewedCommitSha differs from headSha', () => {
+    expect(
+      isGreptileOutdated(
+        { score: 4, reviewedCommitSha: 'd56ab84a1b15' },
+        '42f125a99999'
+      )
+    ).toBe(true);
+  });
+});
+
+describe('extractGreptileFromTimeline', () => {
+  it('returns null when timeline is undefined or empty', () => {
+    expect(extractGreptileFromTimeline(undefined)).toBeNull();
+    expect(extractGreptileFromTimeline([])).toBeNull();
+  });
+
+  it('extracts from Greptile comment events and ignores non-comment or human events', () => {
+    const events: TimelineEvent[] = [
+      {
+        id: 'opened',
+        kind: 'opened',
+        author: { login: 'greptile-apps', av: 'a' },
+        at: '2026-12-10T05:00:00Z',
+        body: '<h2>Confidence Score: 5/5</h2>',
+      },
+      {
+        id: 'human',
+        kind: 'comment',
+        author: { login: 'alice', av: 'b' },
+        at: '2026-12-10T05:05:00Z',
+        body: '<h2>Confidence Score: 5/5</h2>',
+      },
+      {
+        id: 'greptile',
+        kind: 'comment',
+        author: { login: 'greptile-apps', av: 'c' },
+        at: '2026-12-10T05:06:16Z',
+        body: KRITIK_PR_2376_BODY,
+      },
+    ];
+    expect(extractGreptileFromTimeline(events)).toEqual({
+      score: 4,
+      impact: 'Medium impact',
+      summary:
+        'Fix the overlapping-return check before merging; it can save multiple returns against the same leave.',
+      reviewedCommitSha: 'd56ab84a1b15228ebbc7bd37c2eec23b22e5f456',
+    });
   });
 });

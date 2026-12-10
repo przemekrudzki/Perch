@@ -1,6 +1,14 @@
 import { usePRConversation } from '../hooks/usePRConversation';
 import { ErrorBanner } from './ErrorBanner';
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Suspense,
+  lazy,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   X,
   ExternalLink,
@@ -25,8 +33,13 @@ import { CommentBody } from './CommentBody';
 import {
   Avatar,
   DraftChip,
+  GreptileConfidenceChip,
+  GreptileConfidenceMeter,
+  GreptileTooltip,
   LabelPill,
   TONE_STYLE,
+  Tooltip,
+  greptileBarColor,
 } from './primitives';
 import { PipelineChecks, RerunSplitButton } from './PipelineChecks';
 
@@ -47,6 +60,7 @@ import { useSetDraftState } from '../hooks/useSetDraftState';
 import { useMergePullRequest } from '../hooks/useMergePullRequest';
 import { isEditableTarget } from '../hooks/useKeyboardNav';
 import { isReadyToMerge } from '../lib/bucketing';
+import { extractGreptileFromTimeline, isGreptileOutdated } from '../lib/greptile';
 import { jiraTicketUrl } from '../lib/jira';
 import { sandboxStatus, sandboxUrl, type SandboxStatus } from '../lib/sandbox';
 import { usePipeline } from '../hooks/usePipeline';
@@ -98,7 +112,12 @@ export function PRDetail({
   const token = useUIStore((s) => s.token);
   const conversation = usePRConversation(summary.id, summary.updatedAt);
   const pr = useMemo(
-    () => ({ ...summary, timeline: conversation.data ?? [] }),
+    () => ({
+      ...summary,
+      timeline: conversation.data ?? [],
+      greptile:
+        summary.greptile ?? extractGreptileFromTimeline(conversation.data),
+    }),
     [summary, conversation.data]
   );
   const [activeTab, setActiveTab] = useState<DrawerTab>('timeline');
@@ -709,7 +728,7 @@ function PRInfoBlock({
         style={{
           marginTop: 14,
           display: 'grid',
-          gridTemplateColumns: '1fr 1fr 1fr',
+          gridTemplateColumns: pr.greptile ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)',
           gap: 8,
         }}
       >
@@ -734,6 +753,36 @@ function PRInfoBlock({
               : ''
           }
         />
+        {pr.greptile && (
+          <Tooltip
+            style={{ display: 'flex', minWidth: 0 }}
+            content={<GreptileTooltip pr={pr} greptile={pr.greptile} />}
+          >
+            <StatusCard
+              label="Greptile"
+              tone={greptileTone(pr.greptile.score)}
+              value={
+                <span
+                  aria-label={`Greptile confidence ${pr.greptile.score} out of 5`}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <GreptileConfidenceMeter
+                    score={pr.greptile.score}
+                    color={greptileBarColor(pr.greptile.score)}
+                  />
+                  <span className="mono num">{pr.greptile.score}/5</span>
+                </span>
+              }
+              sub={
+                isGreptileOutdated(pr.greptile, pr.headSha)
+                  ? [pr.greptile.impact, 'outdated commit']
+                      .filter(Boolean)
+                      .join(' · ')
+                  : pr.greptile.impact ?? ''
+              }
+            />
+          </Tooltip>
+        )}
       </div>
 
       {/* File stats strip — matches design's slim mono row. */}
@@ -823,6 +872,13 @@ function mergeableValue(pr: DashboardPR): string {
       : 'Unknown';
 }
 
+function greptileTone(score: number): keyof typeof TONE_STYLE {
+  if (score >= 5) return 'ok';
+  if (score === 4) return 'neutral';
+  if (score === 3) return 'warn';
+  return 'err';
+}
+
 /** One-line replacement for the info block while a reading tab is up. */
 function PRContextStrip({
   pr,
@@ -884,7 +940,14 @@ function PRContextStrip({
           flexShrink: 0,
         }}
       />
-      <span style={{ display: 'inline-flex', gap: 14, flexShrink: 0 }}>
+      <span
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 14,
+          flexShrink: 0,
+        }}
+      >
         <StatusDot tone={approvalTone(pr)} label={approvalShort(pr)} />
         <StatusDot tone={ciTone(pr)} label={ciValue(pr)} />
         <StatusDot
@@ -897,6 +960,11 @@ function PRContextStrip({
           }
           label={mergeableValue(pr)}
         />
+        {pr.greptile && (
+          <Tooltip content={<GreptileTooltip pr={pr} greptile={pr.greptile} />}>
+            <GreptileConfidenceChip score={pr.greptile.score} />
+          </Tooltip>
+        )}
       </span>
       <span style={{ flex: 1 }} />
       <button
@@ -1671,13 +1739,15 @@ function StatusCard({
 }: {
   label: string;
   tone: keyof typeof TONE_STYLE;
-  value: string;
+  value: ReactNode;
   sub: string;
 }) {
   const t = TONE_STYLE[tone];
   return (
     <div
       style={{
+        flex: 1,
+        minWidth: 0,
         padding: '8px 10px',
         border: `1px solid ${t.bd}`,
         background: t.b,

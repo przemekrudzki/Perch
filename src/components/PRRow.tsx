@@ -5,7 +5,6 @@ import type {
   DashboardPR,
   DashboardReviewer,
   DashboardUser,
-  GreptileReview,
 } from '../types/dashboard';
 import { Globe } from 'lucide-react';
 import { sandboxUrl } from '../lib/sandbox';
@@ -17,6 +16,7 @@ import {
   DraftChip,
   EscalateGlyph,
   GreptileConfidenceChip,
+  GreptileTooltip,
   Kbd,
   LabelPill,
   StaleChip,
@@ -365,82 +365,6 @@ export const PRRow = memo(function PRRow({
     </div>
   );
 });
-
-function GreptileTooltip({
-  pr,
-  greptile,
-}: {
-  pr: DashboardPR;
-  greptile: GreptileReview;
-}) {
-  const scoreColor =
-    greptile.score >= 4
-      ? 'var(--ok)'
-      : greptile.score === 3
-        ? 'var(--warn)'
-        : 'var(--err)';
-
-  const reviewedSha = greptile.reviewedCommitSha?.toLowerCase();
-  const headSha = pr.headSha.toLowerCase();
-  const isOutdated = Boolean(
-    reviewedSha &&
-      headSha &&
-      !headSha.startsWith(reviewedSha) &&
-      !reviewedSha.startsWith(headSha)
-  );
-
-  return (
-    <div>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-          fontWeight: 600,
-        }}
-      >
-        <span style={{ color: 'var(--fg-0)' }}>Greptile confidence</span>
-        <span className="mono num" style={{ color: scoreColor }}>
-          {greptile.score}/5
-        </span>
-      </div>
-      {greptile.impact && (
-        <div
-          style={{
-            fontSize: 11,
-            fontWeight: 500,
-            color: 'var(--fg-1)',
-            marginTop: 2,
-          }}
-        >
-          {greptile.impact}
-        </div>
-      )}
-      <div
-        style={{
-          fontSize: 11,
-          color: 'var(--fg-2)',
-          marginTop: 4,
-        }}
-      >
-        {greptile.summary ?? "Click the row to read Greptile's review."}
-      </div>
-      {isOutdated && greptile.reviewedCommitSha && (
-        <div
-          style={{
-            fontSize: 11,
-            color: 'var(--warn)',
-            marginTop: 4,
-          }}
-        >
-          Reviewed commit {greptile.reviewedCommitSha.slice(0, 7)} (new commits
-          pushed)
-        </div>
-      )}
-    </div>
-  );
-}
 
 function ApprovalTooltip({ pr }: { pr: DashboardPR }) {
   const { approvalState, approvalCount, reviewerCount, reviewers } = pr;

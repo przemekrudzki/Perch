@@ -6,9 +6,12 @@ import type {
   ApprovalState,
   CIStatus,
   DashboardLabel,
+  DashboardPR,
   DashboardUser,
+  GreptileReview,
   LabelTone,
 } from '../types/dashboard';
+import { isGreptileOutdated } from '../lib/greptile';
 
 export const TONE_STYLE: Record<
   LabelTone,
@@ -248,39 +251,67 @@ const CONFIDENCE_BARS = [
   { x: 14, h: 10 },
 ];
 
+export function greptileBarColor(score: number): string {
+  return score >= 4 ? 'var(--ok)' : score === 3 ? 'var(--warn)' : 'var(--err)';
+}
+
+/** 5-bar ascending confidence meter SVG for Greptile PR review scores. */
+export function GreptileConfidenceMeter({
+  score,
+  color,
+}: {
+  score: number;
+  color: string;
+}) {
+  const clamped = Math.max(0, Math.min(5, Math.round(score)));
+  return (
+    <svg width="16" height="10" viewBox="0 0 16 10" fill="none" aria-hidden="true">
+      {CONFIDENCE_BARS.map((bar, i) => (
+        <rect
+          key={bar.x}
+          x={bar.x}
+          y={10 - bar.h}
+          width="2"
+          height={bar.h}
+          rx="0.75"
+          fill={color}
+          opacity={i < clamped ? 1 : 0.22}
+        />
+      ))}
+    </svg>
+  );
+}
+
 /**
  * Compact 5-bar confidence meter + X/5 chip for Greptile PR review scores.
  * Uses 4 semantic tiers so 5/5 stands out while 4/5 stays calm and scannable.
  */
 export function GreptileConfidenceChip({ score }: { score: number }) {
   const clamped = Math.max(0, Math.min(5, Math.round(score)));
+  const barColor = greptileBarColor(clamped);
   const style =
     clamped >= 5
       ? {
           background: 'var(--ok-bg)',
           border: '1px solid var(--ok-line)',
           color: 'var(--ok)',
-          barColor: 'var(--ok)',
         }
       : clamped === 4
         ? {
             background: 'var(--bg-2)',
             border: '1px solid var(--line-2)',
             color: 'var(--fg-1)',
-            barColor: 'var(--ok)',
           }
         : clamped === 3
           ? {
               background: 'var(--warn-bg)',
               border: '1px solid var(--warn-line)',
               color: 'var(--warn)',
-              barColor: 'var(--warn)',
             }
           : {
               background: 'var(--err-bg)',
               border: '1px solid var(--err-line)',
               color: 'var(--err)',
-              barColor: 'var(--err)',
             };
 
   return (
@@ -304,22 +335,73 @@ export function GreptileConfidenceChip({ score }: { score: number }) {
         flexShrink: 0,
       }}
     >
-      <svg width="16" height="10" viewBox="0 0 16 10" fill="none" aria-hidden="true">
-        {CONFIDENCE_BARS.map((bar, i) => (
-          <rect
-            key={bar.x}
-            x={bar.x}
-            y={10 - bar.h}
-            width="2"
-            height={bar.h}
-            rx="0.75"
-            fill={style.barColor}
-            opacity={i < clamped ? 1 : 0.22}
-          />
-        ))}
-      </svg>
+      <GreptileConfidenceMeter score={clamped} color={barColor} />
       {clamped}/5
     </span>
+  );
+}
+
+/** Hover tooltip details shared by the PR row chip and PR detail views. */
+export function GreptileTooltip({
+  pr,
+  greptile,
+}: {
+  pr: Pick<DashboardPR, 'headSha'>;
+  greptile: GreptileReview;
+}) {
+  const scoreColor = greptileBarColor(greptile.score);
+  const isOutdated = isGreptileOutdated(greptile, pr.headSha);
+
+  return (
+    <div>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          fontWeight: 600,
+        }}
+      >
+        <span style={{ color: 'var(--fg-0)' }}>Greptile confidence</span>
+        <span className="mono num" style={{ color: scoreColor }}>
+          {greptile.score}/5
+        </span>
+      </div>
+      {greptile.impact && (
+        <div
+          style={{
+            fontSize: 11,
+            fontWeight: 500,
+            color: 'var(--fg-1)',
+            marginTop: 2,
+          }}
+        >
+          {greptile.impact}
+        </div>
+      )}
+      <div
+        style={{
+          fontSize: 11,
+          color: 'var(--fg-2)',
+          marginTop: 4,
+        }}
+      >
+        {greptile.summary ?? "Click the row to read Greptile's review."}
+      </div>
+      {isOutdated && greptile.reviewedCommitSha && (
+        <div
+          style={{
+            fontSize: 11,
+            color: 'var(--warn)',
+            marginTop: 4,
+          }}
+        >
+          Reviewed commit {greptile.reviewedCommitSha.slice(0, 7)} (new commits
+          pushed)
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -575,6 +657,7 @@ interface TooltipProps {
   children: ReactNode;
   /** Hover delay before showing, ms. Default 150. */
   delay?: number;
+  style?: CSSProperties;
 }
 
 /**
@@ -582,7 +665,7 @@ interface TooltipProps {
  * scroll containers, and auto-flips above the trigger when close to
  * the bottom of the viewport.
  */
-export function Tooltip({ content, children, delay = 150 }: TooltipProps) {
+export function Tooltip({ content, children, delay = 150, style }: TooltipProps) {
   const [open, setOpen] = useState(false);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const triggerRef = useRef<HTMLSpanElement>(null);
@@ -610,7 +693,7 @@ export function Tooltip({ content, children, delay = 150 }: TooltipProps) {
         onMouseLeave={hide}
         onFocus={show}
         onBlur={hide}
-        style={{ display: 'inline-flex' }}
+        style={{ display: 'inline-flex', ...style }}
       >
         {children}
       </span>

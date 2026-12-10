@@ -1,4 +1,4 @@
-import type { GreptileReview } from '../types/dashboard';
+import type { GreptileReview, TimelineEvent } from '../types/dashboard';
 import type { GqlSummaryComment } from '../types/github';
 
 const GREPTILE_LOGINS = new Set<string>([
@@ -132,4 +132,37 @@ export function extractGreptileReview(
   }
 
   return latestReview;
+}
+
+/** Return true when Greptile's reviewed commit differs from the PR's current head SHA. */
+export function isGreptileOutdated(
+  greptile: GreptileReview,
+  headSha: string
+): boolean {
+  const reviewedSha = greptile.reviewedCommitSha?.toLowerCase();
+  const currentSha = headSha.toLowerCase();
+  if (!reviewedSha || !currentSha) return false;
+  return (
+    !currentSha.startsWith(reviewedSha) && !reviewedSha.startsWith(currentSha)
+  );
+}
+
+/**
+ * Derive Greptile's latest confidence score from loaded conversation
+ * timeline events as a fallback when PR summary fields omitted it.
+ */
+export function extractGreptileFromTimeline(
+  events: readonly TimelineEvent[] | undefined
+): GreptileReview | null {
+  if (!events || events.length === 0) return null;
+  const comments: GqlSummaryComment[] = [];
+  for (const event of events) {
+    if (event.kind !== 'comment') continue;
+    comments.push({
+      createdAt: event.at,
+      author: event.author,
+      body: event.body,
+    });
+  }
+  return extractGreptileReview(comments);
 }
