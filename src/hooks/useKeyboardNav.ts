@@ -42,6 +42,8 @@ export function useKeyboardNav({ buckets, onRefresh }: Options): void {
   const setHelpOpen = useUIStore((s) => s.setHelpOpen);
   const settingsOpen = useUIStore((s) => s.settingsOpen);
   const setSettingsOpen = useUIStore((s) => s.setSettingsOpen);
+  const navDrawerOpen = useUIStore((s) => s.navDrawerOpen);
+  const setNavDrawerOpen = useUIStore((s) => s.setNavDrawerOpen);
   const toggleHideDrafts = useUIStore((s) => s.toggleHideDrafts);
   const collapsedBuckets = useUIStore((s) => s.collapsedBuckets);
 
@@ -74,6 +76,11 @@ export function useKeyboardNav({ buckets, onRefresh }: Options): void {
         }
         if (settingsOpen) {
           setSettingsOpen(false);
+          e.preventDefault();
+          return;
+        }
+        if (navDrawerOpen) {
+          setNavDrawerOpen(false);
           e.preventDefault();
           return;
         }
@@ -195,6 +202,8 @@ export function useKeyboardNav({ buckets, onRefresh }: Options): void {
     setHelpOpen,
     settingsOpen,
     setSettingsOpen,
+    navDrawerOpen,
+    setNavDrawerOpen,
     toggleHideDrafts,
     onRefresh,
   ]);

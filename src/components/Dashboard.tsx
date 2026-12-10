@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo } from 'react';
 import { useUIStore } from '../store';
+import { useBreakpoint } from '../hooks/useBreakpoint';
 import { usePRs } from '../hooks/usePRs';
 import { useKeyboardNav } from '../hooks/useKeyboardNav';
 import { useNewPRs } from '../hooks/useNewPRs';
@@ -52,9 +53,15 @@ export function Dashboard() {
   const toggleHideDrafts = useUIStore((s) => s.toggleHideDrafts);
   const settingsOpen = useUIStore((s) => s.settingsOpen);
   const helpOpen = useUIStore((s) => s.helpOpen);
+  const setNavDrawerOpen = useUIStore((s) => s.setNavDrawerOpen);
   const collapsedBuckets = useUIStore((s) => s.collapsedBuckets);
   const expandBucket = useUIStore((s) => s.expandBucket);
   const notificationsEnabled = useUIStore((s) => s.notificationsEnabled);
+  const { isCompact } = useBreakpoint();
+
+  useEffect(() => {
+    if (!isCompact) setNavDrawerOpen(false);
+  }, [isCompact, setNavDrawerOpen]);
 
   const mergedEnabled = !collapsedBuckets.has('merged') || notificationsEnabled;
   const query = usePRs({
@@ -243,7 +250,6 @@ export function Dashboard() {
       className="pr-app"
       style={{
         width: '100%',
-        height: '100vh',
         display: 'flex',
         background: 'var(--bg-0)',
       }}
@@ -252,6 +258,12 @@ export function Dashboard() {
         prs={query.data?.prs ?? []}
         viewerLogin={query.data?.viewer.login ?? null}
         viewerAvatarUrl={query.data?.viewer.avatarUrl}
+        fetchedAt={query.data?.fetchedAt ?? null}
+        refreshing={query.isFetching}
+        rateLimit={query.data?.rateLimit}
+        rateLimited={isRateLimited}
+        hasError={Boolean(query.error || query.mergedError)}
+        hiddenDraftCount={hiddenDraftCount}
       />
       <main
         style={{

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { X, ExternalLink } from 'lucide-react';
+import { ChevronLeft, ExternalLink, X } from 'lucide-react';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { useUIStore } from '../store';
+import { useBreakpoint } from '../hooks/useBreakpoint';
 import { redactToken } from '../lib/storage';
 import { Kbd } from './primitives';
 import { VERSION, commitUrl } from '../version';
@@ -25,6 +26,7 @@ export function Settings({ rateLimit }: Props) {
   const setNotificationsEnabled = useUIStore((s) => s.setNotificationsEnabled);
 
   const [orgsInput, setOrgsInput] = useState(orgs.join(', '));
+  const { isCompact, isMobile, isTouch } = useBreakpoint();
 
   const notifSupported = typeof Notification !== 'undefined';
   const [notifPermission, setNotifPermission] = useState<
@@ -89,54 +91,108 @@ export function Settings({ rateLimit }: Props) {
       }}
     >
       <div
+        className={isMobile ? 'scroll-zone safe-pb-sheet' : 'scroll-zone'}
         style={{
-          width: 520,
-          maxWidth: '95vw',
-          maxHeight: '90vh',
+          width: isMobile ? '100%' : 520,
+          height: isMobile ? '100%' : undefined,
+          maxWidth: isMobile ? 'none' : '94vw',
+          maxHeight: isMobile ? 'none' : isCompact ? '88dvh' : '90vh',
           overflow: 'auto',
           background: 'var(--bg-1)',
-          border: '1px solid var(--line-2)',
-          borderRadius: 10,
-          boxShadow: '0 30px 80px rgba(0,0,0,0.4)',
+          border: isMobile ? 'none' : '1px solid var(--line-2)',
+          borderRadius: isMobile ? 0 : 10,
+          boxShadow: isMobile ? 'none' : '0 30px 80px rgba(0,0,0,0.4)',
+          display: 'flex',
+          flexDirection: 'column',
         }}
-        className="scroll-zone"
       >
         <header
           style={{
-            padding: '14px 18px',
+            height: isMobile ? 50 : undefined,
+            padding: isMobile ? '0 12px' : '14px 18px',
             borderBottom: '1px solid var(--line-1)',
             display: 'flex',
             alignItems: 'center',
             gap: 10,
+            flexShrink: 0,
           }}
         >
-          <h2 style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>Settings</h2>
-          <span style={{ flex: 1 }} />
-          <button
-            onClick={() => setSettingsOpen(false)}
-            aria-label="Close"
-            title="Close (Esc)"
-            style={{
-              width: 26,
-              height: 26,
-              borderRadius: 4,
-              border: 'none',
-              background: 'transparent',
-              color: 'var(--fg-2)',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <X size={14} />
-          </button>
+          {isMobile ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                aria-label="Back to inbox"
+                style={{
+                  height: 36,
+                  padding: '0 8px',
+                  borderRadius: 6,
+                  border: 'none',
+                  background: 'transparent',
+                  color: 'var(--fg-1)',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  fontSize: 13,
+                  fontWeight: 500,
+                }}
+              >
+                <ChevronLeft size={16} />
+                Back
+              </button>
+              <h2
+                style={{
+                  margin: 0,
+                  fontSize: 15,
+                  fontWeight: 600,
+                  flex: 1,
+                  textAlign: 'center',
+                }}
+              >
+                Settings
+              </h2>
+              <span style={{ width: 56 }} />
+            </>
+          ) : (
+            <>
+              <h2 style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>Settings</h2>
+              <span style={{ flex: 1 }} />
+              <button
+                onClick={() => setSettingsOpen(false)}
+                aria-label="Close"
+                title="Close (Esc)"
+                style={{
+                  width: isCompact ? 34 : 26,
+                  height: isCompact ? 34 : 26,
+                  borderRadius: 4,
+                  border: 'none',
+                  background: 'transparent',
+                  color: 'var(--fg-2)',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <X size={isCompact ? 16 : 14} />
+              </button>
+            </>
+          )}
         </header>
 
-        <div style={{ padding: '16px 18px 18px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div
+          style={{
+            padding: isMobile ? '16px 14px 20px' : '16px 18px 18px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 18,
+          }}
+        >
           <Group title="Scope">
             <Row
               label="View"
+              stacked={isMobile}
               meta={
                 orgs.length === 0
                   ? 'Add tracked orgs below to enable the broader view'
@@ -145,7 +201,9 @@ export function Settings({ rateLimit }: Props) {
             >
               <div
                 style={{
-                  display: 'flex',
+                  display: isMobile ? 'grid' : 'flex',
+                  gridTemplateColumns: isMobile ? '1fr 1fr' : undefined,
+                  width: isMobile ? '100%' : undefined,
                   gap: 4,
                   padding: 3,
                   background: 'var(--bg-2)',
@@ -156,6 +214,7 @@ export function Settings({ rateLimit }: Props) {
                 <SegBtn
                   active={scope === 'inbox' || orgs.length === 0}
                   onClick={() => setScope('inbox')}
+                  compact={isCompact}
                 >
                   Inbox
                 </SegBtn>
@@ -164,6 +223,7 @@ export function Settings({ rateLimit }: Props) {
                   onClick={() => {
                     if (orgs.length > 0) setScope('all');
                   }}
+                  compact={isCompact}
                 >
                   Team
                 </SegBtn>
@@ -171,6 +231,7 @@ export function Settings({ rateLimit }: Props) {
             </Row>
             <Row
               label="Tracked orgs"
+              stacked={isMobile}
               meta="Comma-separated logins, e.g. anthropics, vercel"
             >
               <input
@@ -187,14 +248,14 @@ export function Settings({ rateLimit }: Props) {
                 spellCheck={false}
                 autoComplete="off"
                 style={{
-                  width: 220,
-                  height: 28,
+                  width: isMobile ? '100%' : 220,
+                  height: isMobile ? 38 : 28,
                   padding: '0 10px',
                   border: '1px solid var(--line-2)',
                   background: 'var(--bg-1)',
-                  borderRadius: 5,
+                  borderRadius: isMobile ? 7 : 5,
                   color: 'var(--fg-0)',
-                  fontSize: 12,
+                  fontSize: isMobile ? 16 : 12,
                   fontFamily: 'var(--font-mono)',
                   outline: 'none',
                 }}
@@ -217,12 +278,14 @@ export function Settings({ rateLimit }: Props) {
                 <SegBtn
                   active={theme === 'dark'}
                   onClick={() => setTheme('dark')}
+                  compact={isCompact}
                 >
                   Dark
                 </SegBtn>
                 <SegBtn
                   active={theme === 'light'}
                   onClick={() => setTheme('light')}
+                  compact={isCompact}
                 >
                   Light
                 </SegBtn>
@@ -259,6 +322,7 @@ export function Settings({ rateLimit }: Props) {
                 <SegBtn
                   active={!notificationsEnabled}
                   onClick={() => setNotificationsEnabled(false)}
+                  compact={isCompact}
                 >
                   Off
                 </SegBtn>
@@ -273,6 +337,7 @@ export function Settings({ rateLimit }: Props) {
                     }
                     void enableNotifications();
                   }}
+                  compact={isCompact}
                 >
                   On
                 </SegBtn>
@@ -289,18 +354,19 @@ export function Settings({ rateLimit }: Props) {
                 {token ? redactToken(token) : '—'}
               </span>
             </Row>
-            <div>
+            <div style={{ padding: isMobile ? '4px 6px 6px' : 0 }}>
               <button
                 onClick={onResetToken}
                 style={{
-                  height: 28,
+                  width: isMobile ? '100%' : undefined,
+                  height: isMobile ? 38 : 28,
                   padding: '0 12px',
-                  borderRadius: 5,
+                  borderRadius: isMobile ? 7 : 5,
                   border: '1px solid var(--err-line)',
                   background: 'var(--err-bg)',
                   color: 'var(--err)',
-                  fontSize: 12,
-                  fontWeight: 500,
+                  fontSize: isMobile ? 12.5 : 12,
+                  fontWeight: isMobile ? 600 : 500,
                   cursor: 'pointer',
                 }}
               >
@@ -373,17 +439,19 @@ export function Settings({ rateLimit }: Props) {
             </Row>
           </Group>
 
-          <Group title="Keyboard shortcuts">
-            <ShortcutRow keys={['j', 'k']} label="Move selection down / up" />
-            <ShortcutRow keys={['↵']} label="Open selected PR on GitHub" />
-            <ShortcutRow keys={['e']} label="Toggle detail drawer" />
-            <ShortcutRow keys={['/']} label="Focus filter" />
-            <ShortcutRow keys={['d']} label="Toggle draft PRs" />
-            <ShortcutRow keys={['r']} label="Manual refresh" />
-            <ShortcutRow keys={[',']} label="Open settings" />
-            <ShortcutRow keys={['?']} label="Toggle shortcut help" />
-            <ShortcutRow keys={['Esc']} label="Close drawer / modal" />
-          </Group>
+          {!(isMobile || (isCompact && isTouch)) && (
+            <Group title="Keyboard shortcuts">
+              <ShortcutRow keys={['j', 'k']} label="Move selection down / up" />
+              <ShortcutRow keys={['↵']} label="Open selected PR on GitHub" />
+              <ShortcutRow keys={['e']} label="Toggle detail drawer" />
+              <ShortcutRow keys={['/']} label="Focus filter" />
+              <ShortcutRow keys={['d']} label="Toggle draft PRs" />
+              <ShortcutRow keys={['r']} label="Manual refresh" />
+              <ShortcutRow keys={[',']} label="Open settings" />
+              <ShortcutRow keys={['?']} label="Toggle shortcut help" />
+              <ShortcutRow keys={['Esc']} label="Close drawer / modal" />
+            </Group>
+          )}
         </div>
       </div>
     </div>
@@ -439,18 +507,21 @@ function Group({
 function Row({
   label,
   meta,
+  stacked = false,
   children,
 }: {
   label: string;
   meta?: string;
+  stacked?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <div
       style={{
         display: 'flex',
-        alignItems: 'center',
-        gap: 14,
+        flexDirection: stacked ? 'column' : 'row',
+        alignItems: stacked ? 'stretch' : 'center',
+        gap: stacked ? 8 : 14,
         padding: '8px 10px',
       }}
     >
@@ -492,22 +563,24 @@ function SegBtn({
   children,
   active,
   onClick,
+  compact = false,
 }: {
   children: React.ReactNode;
   active?: boolean;
   onClick?: () => void;
+  compact?: boolean;
 }) {
   return (
     <button
       onClick={onClick}
       style={{
-        height: 22,
-        padding: '0 10px',
+        height: compact ? 32 : 22,
+        padding: compact ? '0 12px' : '0 10px',
         border: 'none',
-        borderRadius: 4,
+        borderRadius: compact ? 6 : 4,
         background: active ? 'var(--bg-4)' : 'transparent',
         color: active ? 'var(--fg-0)' : 'var(--fg-2)',
-        fontSize: 11.5,
+        fontSize: compact ? 12 : 11.5,
         fontWeight: active ? 500 : 400,
         cursor: 'pointer',
       }}

@@ -12,6 +12,7 @@ import type {
   LabelTone,
 } from '../types/dashboard';
 import { isGreptileOutdated } from '../lib/greptile';
+import { clampTooltipLeft } from '../lib/breakpoint';
 
 export const TONE_STYLE: Record<
   LabelTone,
@@ -672,6 +673,12 @@ export function Tooltip({ content, children, delay = 150, style }: TooltipProps)
   const timerRef = useRef<number | null>(null);
 
   function show(): void {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(hover: none)')?.matches
+    ) {
+      return;
+    }
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => {
       if (triggerRef.current) {
@@ -715,7 +722,12 @@ function TooltipSurface({
   const spaceBelow = window.innerHeight - rect.bottom;
   const placeBelow = spaceBelow > 160;
   const top = placeBelow ? rect.bottom + 6 : rect.top - 6;
-  const left = rect.left + rect.width / 2;
+  const left = clampTooltipLeft(
+    rect.left + rect.width / 2,
+    280,
+    window.innerWidth,
+    12
+  );
   return (
     <div
       role="tooltip"

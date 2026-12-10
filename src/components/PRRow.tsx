@@ -23,6 +23,7 @@ import {
   Tooltip,
 } from './primitives';
 import { isStale } from '../lib/bucketing';
+import { useBreakpoint } from '../hooks/useBreakpoint';
 
 interface PRRowProps {
   pr: DashboardPR;
@@ -69,6 +70,7 @@ export const PRRow = memo(function PRRow({
   onAuthorFilter,
   authorFilterActive = false,
 }: PRRowProps) {
+  const { isCompact, isTablet, isTouch } = useBreakpoint();
   const bg = focused ? 'var(--bg-3)' : 'transparent';
 
   function handleClick(e: MouseEvent<HTMLDivElement>) {
@@ -81,6 +83,306 @@ export const PRRow = memo(function PRRow({
 
   function handleDoubleClick() {
     onOpen(pr.url);
+  }
+
+  const sandbox = sandboxUrl(pr);
+  const labels = pr.labels.slice(0, 2);
+  const extraLabels = pr.labels.length - labels.length;
+
+  const authorControl = (size: number) =>
+    onAuthorFilter ? (
+      <button
+        type="button"
+        className="author-filter-button"
+        aria-label={`${authorFilterActive ? 'Clear' : 'Filter by'} author @${pr.author.login}`}
+        aria-pressed={authorFilterActive}
+        title={`${authorFilterActive ? 'Clear' : 'Filter by'} author @${pr.author.login}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          // A browser double-click emits two click events first. Ignore
+          // the repeated click so the author filter toggles only once.
+          if (e.detail <= 1) onAuthorFilter(pr.author);
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <Avatar user={pr.author} size={size} />
+      </button>
+    ) : (
+      <Avatar user={pr.author} size={size} />
+    );
+
+  const timeText = relTime(
+    pr.isMerged && pr.mergedAt ? pr.mergedAt : pr.updatedAt
+  );
+  const timeTitle =
+    pr.isMerged && pr.mergedAt ? `Merged at ${pr.mergedAt}` : pr.updatedAt;
+  const timeColor = pr.isMerged
+    ? 'var(--violet)'
+    : pr.escalate
+      ? 'var(--warn)'
+      : 'var(--fg-2)';
+
+  if (isCompact) {
+    const repoShort = pr.repoNameWithOwner.split('/').pop() ?? pr.repoNameWithOwner;
+    const statusChips = (
+      <>
+        <ApprovalChip
+          state={pr.approvalState}
+          done={pr.approvalCount}
+          total={Math.max(pr.reviewerCount, pr.approvalCount)}
+        />
+        {!(pr.isMerged && pr.ciStatus === 'none') && <PipelineChip pr={pr} />}
+        {!pr.isMerged && pr.mergeable === 'CONFLICTING' && (
+          <ConflictChip baseRefName={pr.baseRefName} />
+        )}
+        {pr.greptile && <GreptileConfidenceChip score={pr.greptile.score} />}
+        {sandbox && (
+          <a
+            href={sandbox}
+            target="_blank"
+            rel="noreferrer"
+            title={sandbox}
+            aria-label="Open sandbox"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              minWidth: 26,
+              height: 22,
+              color: 'var(--fg-3)',
+            }}
+          >
+            <Globe size={13} aria-hidden="true" />
+          </a>
+        )}
+      </>
+    );
+
+    return (
+      <div
+        role="row"
+        aria-selected={focused}
+        tabIndex={-1}
+        data-pr-id={pr.id}
+        onClick={handleClick}
+        style={{
+          padding: isTablet ? '11px 16px' : '12px 14px',
+          background: bg,
+          borderLeft: focused
+            ? '2px solid var(--accent)'
+            : '2px solid transparent',
+          borderBottom: '1px solid var(--line-1)',
+          cursor: 'pointer',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 7,
+          outline: 'none',
+        }}
+      >
+        {isTablet ? (
+          <>
+            {/* Tablet Line 1: indicator + avatar + title + escalation + time */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                minWidth: 0,
+              }}
+            >
+              <span
+                aria-hidden={!isNew}
+                title={isNew ? 'New since your last visit' : undefined}
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  background: isNew ? 'var(--accent)' : 'transparent',
+                  boxShadow: isNew ? '0 0 0 3px rgba(106,169,255,0.22)' : 'none',
+                  flexShrink: 0,
+                }}
+              />
+              {authorControl(22)}
+              <span
+                style={{
+                  fontSize: 13.5,
+                  color: 'var(--fg-0)',
+                  fontWeight: 500,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  flex: 1,
+                  minWidth: 0,
+                }}
+              >
+                {pr.title}
+              </span>
+              {pr.escalate && <EscalateGlyph />}
+              <span
+                className="mono num"
+                title={timeTitle}
+                style={{
+                  fontSize: 11.5,
+                  color: timeColor,
+                  fontWeight: 500,
+                  minWidth: 34,
+                  textAlign: 'right',
+                  flexShrink: 0,
+                }}
+              >
+                {timeText}
+              </span>
+            </div>
+
+            {/* Tablet Line 2: repo + #number + author + chips + status cluster */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                paddingLeft: 38,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span
+                className="mono"
+                style={{ fontSize: 11, color: 'var(--fg-3)' }}
+              >
+                {pr.repoNameWithOwner} #{pr.number}
+              </span>
+              <span aria-hidden style={{ color: 'var(--fg-4)' }}>
+                ·
+              </span>
+              <span
+                className="mono"
+                style={{ fontSize: 11, color: 'var(--fg-2)' }}
+              >
+                @{pr.author.login}
+              </span>
+              {pr.isDraft && <DraftChip />}
+              {isStale(pr) && <StaleChip />}
+              {labels.map((l, i) => (
+                <LabelPill key={`${l.name}-${i}`} label={l} />
+              ))}
+              {extraLabels > 0 && (
+                <span style={{ fontSize: 11, color: 'var(--fg-3)' }}>
+                  +{extraLabels}
+                </span>
+              )}
+              <span style={{ flex: 1 }} />
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                }}
+              >
+                {statusChips}
+                {pr.commentCount > 0 && (
+                  <CommentChip
+                    count={pr.commentCount}
+                    delta={newCommentCount}
+                  />
+                )}
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            {/* Mobile Line 1: indicator + avatar + short repo #number + Draft/Stale + time */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                minWidth: 0,
+              }}
+            >
+              {isNew && (
+                <span
+                  aria-label="New since your last visit"
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    background: 'var(--accent)',
+                    boxShadow: '0 0 0 3px rgba(106,169,255,0.22)',
+                    flexShrink: 0,
+                  }}
+                />
+              )}
+              {authorControl(18)}
+              <span
+                className="mono"
+                style={{
+                  fontSize: 11,
+                  color: 'var(--fg-2)',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  minWidth: 0,
+                }}
+              >
+                {repoShort}{' '}
+                <span style={{ color: 'var(--fg-3)' }}>#{pr.number}</span>
+              </span>
+              {pr.isDraft && <DraftChip />}
+              {isStale(pr) && <StaleChip />}
+              <span style={{ flex: 1 }} />
+              {pr.escalate && <EscalateGlyph />}
+              <span
+                className="mono num"
+                title={timeTitle}
+                style={{
+                  fontSize: 11,
+                  color: timeColor,
+                  fontWeight: 500,
+                  flexShrink: 0,
+                }}
+              >
+                {timeText}
+              </span>
+            </div>
+
+            {/* Mobile Line 2: 2-line clamped title */}
+            <div
+              className="pr-title-clamp-2"
+              style={{
+                fontSize: 13.5,
+                fontWeight: 500,
+                color: 'var(--fg-0)',
+                lineHeight: 1.35,
+              }}
+            >
+              {pr.title}
+            </div>
+
+            {/* Mobile Line 3: High-signal status strip */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 7,
+                flexWrap: 'wrap',
+                paddingTop: 1,
+              }}
+            >
+              {statusChips}
+              <span style={{ flex: 1 }} />
+              {pr.commentCount > 0 && (
+                <CommentChip
+                  count={pr.commentCount}
+                  delta={newCommentCount}
+                />
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    );
   }
 
   const rowStyle: CSSProperties = {
@@ -98,10 +400,6 @@ export const PRRow = memo(function PRRow({
     position: 'relative',
     outline: 'none',
   };
-
-  const sandbox = sandboxUrl(pr);
-  const labels = pr.labels.slice(0, 2);
-  const extraLabels = pr.labels.length - labels.length;
 
   return (
     <div
@@ -143,27 +441,7 @@ export const PRRow = memo(function PRRow({
             flexShrink: 0,
           }}
         />
-        {onAuthorFilter ? (
-          <button
-            type="button"
-            className="author-filter-button"
-            aria-label={`${authorFilterActive ? 'Clear' : 'Filter by'} author @${pr.author.login}`}
-            aria-pressed={authorFilterActive}
-            title={`${authorFilterActive ? 'Clear' : 'Filter by'} author @${pr.author.login}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              // A browser double-click emits two click events first. Ignore
-              // the repeated click so the author filter toggles only once.
-              if (e.detail <= 1) onAuthorFilter(pr.author);
-            }}
-            onDoubleClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
-          >
-            <Avatar user={pr.author} size={20} />
-          </button>
-        ) : (
-          <Avatar user={pr.author} size={20} />
-        )}
+        {authorControl(20)}
         <div
           style={{
             display: 'flex',
@@ -317,28 +595,18 @@ export const PRRow = memo(function PRRow({
           className="mono num"
           style={{
             fontSize: 11,
-            color: pr.isMerged
-              ? 'var(--violet)'
-              : pr.escalate
-                ? 'var(--warn)'
-                : 'var(--fg-2)',
+            color: timeColor,
             fontWeight: 500,
             minWidth: 48,
             textAlign: 'right',
           }}
-          title={
-            pr.isMerged && pr.mergedAt
-              ? `Merged at ${pr.mergedAt}`
-              : pr.updatedAt
-          }
+          title={timeTitle}
         >
-          {relTime(
-            pr.isMerged && pr.mergedAt ? pr.mergedAt : pr.updatedAt
-          )}
+          {timeText}
         </span>
       </div>
 
-      {focused && (
+      {focused && !isTouch && (
         <div
           style={{
             position: 'absolute',

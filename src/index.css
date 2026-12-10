@@ -311,3 +311,33 @@ button {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* Responsive shell & touch-ergonomic helpers */
+.pr-app {
+  height: 100vh;
+  height: 100dvh;
+  overscroll-behavior: none;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.safe-pb {
+  padding-bottom: max(9px, env(safe-area-inset-bottom));
+}
+
+.safe-pb-sheet {
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.pr-title-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

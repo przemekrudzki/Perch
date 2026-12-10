@@ -6,21 +6,30 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { Check, ExternalLink } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  X,
+} from 'lucide-react';
 import { formatDistanceToNowStrict } from 'date-fns';
 import type {
   DiffFile,
   DiffFileKind,
   DiffHunk,
   DiffRow,
+  DiffView,
 } from '../types/diff';
 import type { DashboardPR, TimelineEvent } from '../types/dashboard';
 import { CommentBody } from './CommentBody';
 import { Avatar } from './primitives';
 import { usePRDiff } from '../hooks/usePRDiff';
+import { useBreakpoint } from '../hooks/useBreakpoint';
 import { isEditableTarget } from '../hooks/useKeyboardNav';
 import { useUIStore } from '../store';
-import { diffLineHeight } from '../lib/storage';
+import { DIFF_FONT_MAX, DIFF_FONT_MIN, diffLineHeight } from '../lib/storage';
 import { loadViewedFiles, setFileViewed } from '../lib/viewedFiles';
 
 /** Height of the sticky "now viewing" bar that overlays the pane's top. */
@@ -110,10 +119,21 @@ function DiffTabBody({
     loadViewedFiles(pr.id)
   );
   const [activePath, setActivePath] = useState<string>(() => files[0]!.path);
+  const [fileSheetOpen, setFileSheetOpen] = useState(false);
 
+  const { isCompact, isMobile, isTablet } = useBreakpoint();
   const fontSize = useUIStore((s) => s.diffFontSize);
+  const adjustFontSize = useUIStore((s) => s.adjustDiffFontSize);
   const railOpen = useUIStore((s) => s.diffRailOpen);
+  const diffView = useUIStore((s) => s.diffView);
+  const setDiffView = useUIStore((s) => s.setDiffView);
   const lineHeight = diffLineHeight(fontSize);
+  const stickyBarHeight = isCompact ? 42 : STICKY_BAR_HEIGHT;
+  const effectiveView: DiffView = isMobile ? 'unified' : diffView;
+
+  useEffect(() => {
+    setFileSheetOpen(false);
+  }, [pr.id]);
 
   // Ref on the scrolling container so we can compute scroll offsets
   // for click-to-scroll without falling back to `scrollIntoView`,
@@ -168,7 +188,7 @@ function DiffTabBody({
       el.getBoundingClientRect().top - container.getBoundingClientRect().top;
     suppressSpyRef.current = true;
     container.scrollTo({
-      top: container.scrollTop + delta - STICKY_BAR_HEIGHT,
+      top: container.scrollTop + delta - stickyBarHeight,
       behavior: scrollBehavior(),
     });
     // Release the spy lock after the smooth scroll has had time to
@@ -198,7 +218,7 @@ function DiffTabBody({
     const cTop = container.getBoundingClientRect().top;
     // A thread sitting exactly on the anchor line is "current", not a
     // target — the 1px slack keeps repeated presses moving.
-    const anchor = STICKY_BAR_HEIGHT + 1;
+    const anchor = stickyBarHeight + 1;
     const tops = threads.map((t) => t.getBoundingClientRect().top - cTop);
     const idx =
       dir === 1
@@ -240,7 +260,7 @@ function DiffTabBody({
         let bestPath: string | null = null;
         let bestTop = -Infinity;
         const cTop = container.getBoundingClientRect().top;
-        const cutoff = STICKY_BAR_HEIGHT + 4;
+        const cutoff = stickyBarHeight + 4;
         for (const c of cards) {
           const top = c.getBoundingClientRect().top - cTop;
           if (top <= cutoff && top > bestTop) {
@@ -258,7 +278,7 @@ function DiffTabBody({
       container.removeEventListener('scroll', onScroll);
       if (raf) window.cancelAnimationFrame(raf);
     };
-  }, [activePath, visibleFiles]);
+  }, [activePath, visibleFiles, stickyBarHeight]);
 
   // If the active file gets hidden by the generated filter, snap to
   // the first visible one — otherwise the sticky bar would point at a
@@ -303,9 +323,10 @@ function DiffTabBody({
         flex: 1,
         minHeight: 0,
         background: 'var(--bg-0)',
+        position: 'relative',
       }}
     >
-      {railOpen && (
+      {!isCompact && railOpen && (
         <FilePane
           files={files}
           visibleFiles={visibleFiles}
@@ -338,6 +359,13 @@ function DiffTabBody({
           total={visibleFiles.length}
           onPrev={goPrev}
           onNext={goNext}
+          isCompact={isCompact}
+          isTablet={isTablet}
+          viewed={viewedSet.has(activeFile.path)}
+          onToggleViewed={() => toggleViewed(activeFile.path)}
+          onOpenFiles={() => setFileSheetOpen(true)}
+          diffView={diffView}
+          onSetDiffView={setDiffView}
         />
         {visibleFiles.map((f) => (
           <FileCard
@@ -349,6 +377,10 @@ function DiffTabBody({
             onToggleViewed={() => toggleViewed(f.path)}
             fontSize={fontSize}
             lineHeight={lineHeight}
+            effectiveView={effectiveView}
+            isCompact={isCompact}
+            isMobile={isMobile}
+            stickyBarHeight={stickyBarHeight}
           />
         ))}
         <DiffFooter
@@ -358,8 +390,31 @@ function DiffTabBody({
           hiddenGenerated={hiddenCount}
           onShowGenerated={() => setHideGenerated(false)}
           prUrl={pr.url}
+          isCompact={isCompact}
+          fontSize={fontSize}
+          onAdjustFontSize={adjustFontSize}
         />
       </div>
+
+      {isCompact && fileSheetOpen && (
+        <FilePickerOverlay
+          files={files}
+          visibleFiles={visibleFiles}
+          activePath={activePath}
+          isTablet={isTablet}
+          viewedSet={viewedSet}
+          hideGenerated={hideGenerated}
+          hiddenCount={hiddenCount}
+          commentCount={(path) => countCommentsForPath(inlineComments, path)}
+          onToggleGenerated={() => setHideGenerated((v) => !v)}
+          onToggleViewed={toggleViewed}
+          onSelect={(path) => {
+            handleSelect(path);
+            setFileSheetOpen(false);
+          }}
+          onClose={() => setFileSheetOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -602,18 +657,24 @@ function BinTag({ children }: { children: React.ReactNode }): JSX.Element {
 function ViewedCheckbox({
   viewed,
   onClick,
+  compact = false,
 }: {
   viewed: boolean;
   onClick: (e: React.MouseEvent) => void;
-}): JSX.Element {
+  compact?: boolean;
+}) {
   return (
-    <span
+    <button
+      type="button"
       onClick={onClick}
+      aria-label={viewed ? 'Mark as unviewed' : 'Mark as viewed'}
+      aria-pressed={viewed}
       title={viewed ? 'Mark as unviewed' : 'Mark as viewed'}
       style={{
-        width: 12,
-        height: 12,
-        borderRadius: 2,
+        width: compact ? 28 : 12,
+        height: compact ? 28 : 12,
+        padding: 0,
+        borderRadius: compact ? 6 : 2,
         border: `1px solid ${viewed ? 'var(--ok)' : 'var(--line-3)'}`,
         background: viewed ? 'var(--ok)' : 'transparent',
         display: 'inline-flex',
@@ -623,8 +684,14 @@ function ViewedCheckbox({
         cursor: 'pointer',
       }}
     >
-      {viewed && <Check size={9} color="var(--bg-1)" strokeWidth={3} />}
-    </span>
+      {viewed && (
+        <Check
+          size={compact ? 13 : 9}
+          color="var(--bg-1)"
+          strokeWidth={3}
+        />
+      )}
+    </button>
   );
 }
 
@@ -662,21 +729,23 @@ function KindGlyph({ kind }: { kind: DiffFileKind }): JSX.Element {
 function ChangeBar({
   adds,
   dels,
+  hideBar = false,
 }: {
   adds: number;
   dels: number;
+  hideBar?: boolean;
 }): JSX.Element {
   const total = adds + dels;
   const aw = total ? Math.max(2, Math.round((adds / total) * 24)) : 0;
   const dw = total ? Math.max(2, 24 - aw) : 0;
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
       <span
         className="mono num"
         style={{
           fontSize: 10.5,
           color: 'var(--ok)',
-          minWidth: 26,
+          minWidth: hideBar ? undefined : 26,
           textAlign: 'right',
         }}
       >
@@ -684,28 +753,266 @@ function ChangeBar({
       </span>
       <span
         className="mono num"
-        style={{ fontSize: 10.5, color: 'var(--err)', minWidth: 26 }}
+        style={{ fontSize: 10.5, color: 'var(--err)', minWidth: hideBar ? undefined : 26 }}
       >
         −{dels}
       </span>
-      <span
-        style={{
-          display: 'inline-flex',
-          height: 6,
-          width: 28,
-          borderRadius: 1,
-          overflow: 'hidden',
-          background: 'var(--bg-3)',
-        }}
-      >
-        {adds > 0 && (
-          <span style={{ width: aw, background: 'var(--ok)' }} />
-        )}
-        {dels > 0 && (
-          <span style={{ width: dw, background: 'var(--err)' }} />
-        )}
-      </span>
+      {!hideBar && (
+        <span
+          style={{
+            display: 'inline-flex',
+            height: 6,
+            width: 28,
+            borderRadius: 1,
+            overflow: 'hidden',
+            background: 'var(--bg-3)',
+          }}
+        >
+          {adds > 0 && (
+            <span style={{ width: aw, background: 'var(--ok)' }} />
+          )}
+          {dels > 0 && (
+            <span style={{ width: dw, background: 'var(--err)' }} />
+          )}
+        </span>
+      )}
     </span>
+  );
+}
+
+// ─── File picker overlay (compact mobile/tablet) ────────────────────
+
+function FilePickerOverlay({
+  files,
+  visibleFiles,
+  activePath,
+  isTablet,
+  viewedSet,
+  hideGenerated,
+  hiddenCount,
+  commentCount,
+  onToggleGenerated,
+  onToggleViewed,
+  onSelect,
+  onClose,
+}: {
+  files: DiffFile[];
+  visibleFiles: DiffFile[];
+  activePath: string;
+  isTablet: boolean;
+  viewedSet: Set<string>;
+  hideGenerated: boolean;
+  hiddenCount: number;
+  commentCount: (path: string) => number;
+  onToggleGenerated: () => void;
+  onToggleViewed: (path: string) => void;
+  onSelect: (path: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      onClick={onClose}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 65,
+        background: 'rgba(0, 0, 0, 0.52)',
+        display: 'flex',
+        justifyContent: isTablet ? 'flex-start' : 'center',
+        alignItems: isTablet ? 'stretch' : 'flex-end',
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Changed files"
+        onClick={(e) => e.stopPropagation()}
+        className={isTablet ? undefined : 'safe-pb-sheet'}
+        style={
+          isTablet
+            ? {
+                width: 320,
+                maxWidth: '85vw',
+                height: '100%',
+                background: 'var(--bg-1)',
+                borderRight: '1px solid var(--line-2)',
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden',
+              }
+            : {
+                width: '100%',
+                maxHeight: '72%',
+                background: 'var(--bg-1)',
+                borderTop: '1px solid var(--line-2)',
+                borderRadius: '16px 16px 0 0',
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden',
+              }
+        }
+      >
+        {!isTablet && (
+          <div style={{ padding: '8px 0 2px', display: 'flex', justifyContent: 'center' }}>
+            <span
+              style={{
+                width: 36,
+                height: 4,
+                borderRadius: 2,
+                background: 'var(--line-3)',
+              }}
+            />
+          </div>
+        )}
+        <div
+          style={{
+            padding: '10px 14px',
+            borderBottom: '1px solid var(--line-1)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            flexShrink: 0,
+          }}
+        >
+          <strong style={{ fontSize: 13, color: 'var(--fg-0)' }}>
+            Changed files
+          </strong>
+          <span className="mono" style={{ fontSize: 11, color: 'var(--fg-3)' }}>
+            {visibleFiles.length}
+            {hideGenerated && hiddenCount > 0 && `/${files.length}`}
+          </span>
+          <span style={{ flex: 1 }} />
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              fontSize: 11.5,
+              color: 'var(--fg-2)',
+              cursor: 'pointer',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={hideGenerated}
+              onChange={onToggleGenerated}
+              style={{ accentColor: 'var(--accent)', cursor: 'pointer' }}
+            />
+            Hide gen
+          </label>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close file picker"
+            style={{
+              width: 32,
+              height: 32,
+              border: 'none',
+              borderRadius: 6,
+              background: 'transparent',
+              color: 'var(--fg-2)',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <X size={15} />
+          </button>
+        </div>
+
+        <div className="scroll-zone" style={{ flex: 1, overflowY: 'auto' }}>
+          {visibleFiles.map((f) => {
+            const path = f.path;
+            const base = path.split('/').pop() ?? path;
+            const viewed = viewedSet.has(path);
+            const active = path === activePath;
+            const comments = commentCount(path);
+            return (
+              <div
+                key={path}
+                onClick={() => onSelect(path)}
+                style={{
+                  minHeight: 46,
+                  padding: '8px 14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  borderBottom: '1px solid var(--line-1)',
+                  borderLeft: active
+                    ? '2px solid var(--accent)'
+                    : '2px solid transparent',
+                  background: active ? 'var(--bg-3)' : 'transparent',
+                  opacity: viewed ? 0.6 : 1,
+                  cursor: 'pointer',
+                }}
+              >
+                <KindGlyph kind={f.kind} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div
+                    className="mono"
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 500,
+                      color: 'var(--fg-0)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {base}
+                  </div>
+                  <div
+                    className="mono"
+                    style={{
+                      fontSize: 10.5,
+                      color: 'var(--fg-3)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {path}
+                  </div>
+                </div>
+                {comments > 0 && (
+                  <span
+                    className="mono"
+                    style={{ fontSize: 10.5, color: 'var(--info)', flexShrink: 0 }}
+                  >
+                    {comments}
+                  </span>
+                )}
+                {!f.binary && !f.truncated && (f.adds > 0 || f.dels > 0) && (
+                  <ChangeBar adds={f.adds} dels={f.dels} hideBar />
+                )}
+                <ViewedCheckbox
+                  viewed={viewed}
+                  compact
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleViewed(path);
+                  }}
+                />
+              </div>
+            );
+          })}
+          {visibleFiles.length === 0 && (
+            <div
+              style={{
+                padding: 18,
+                textAlign: 'center',
+                color: 'var(--fg-3)',
+                fontSize: 12,
+              }}
+            >
+              All {files.length} file{files.length === 1 ? '' : 's'} hidden by
+              the generated filter.
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -717,13 +1024,170 @@ function StickyFileBar({
   total,
   onPrev,
   onNext,
+  isCompact,
+  isTablet,
+  viewed,
+  onToggleViewed,
+  onOpenFiles,
+  diffView,
+  onSetDiffView,
 }: {
   file: DiffFile;
   idx: number;
   total: number;
   onPrev: () => void;
   onNext: () => void;
+  isCompact: boolean;
+  isTablet: boolean;
+  viewed: boolean;
+  onToggleViewed: () => void;
+  onOpenFiles: () => void;
+  diffView: DiffView;
+  onSetDiffView: (view: DiffView) => void;
 }): JSX.Element {
+  if (isCompact) {
+    return (
+      <div
+        style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 4,
+          height: 42,
+          padding: '0 10px',
+          background: 'var(--bg-2)',
+          borderBottom: '1px solid var(--line-2)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 7,
+        }}
+      >
+        <button
+          type="button"
+          onClick={onOpenFiles}
+          aria-label="Open file picker"
+          style={{
+            flex: 1,
+            minWidth: 0,
+            height: 32,
+            padding: '0 8px',
+            borderRadius: 6,
+            border: '1px solid var(--line-2)',
+            background: 'var(--bg-1)',
+            color: 'var(--fg-0)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 7,
+            cursor: 'pointer',
+            textAlign: 'left',
+          }}
+        >
+          <KindGlyph kind={file.kind} />
+          <span
+            className="mono"
+            style={{
+              fontSize: 11.5,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              flex: 1,
+              minWidth: 0,
+            }}
+          >
+            {file.path}
+          </span>
+          <span
+            className="mono"
+            style={{ fontSize: 10.5, color: 'var(--fg-3)', flexShrink: 0 }}
+          >
+            {Math.min(idx + 1, total)}/{total}
+          </span>
+          <ChevronDown size={12} style={{ color: 'var(--fg-3)', flexShrink: 0 }} />
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleViewed}
+          aria-pressed={viewed}
+          style={{
+            height: 32,
+            padding: '0 9px',
+            borderRadius: 6,
+            border: `1px solid ${viewed ? 'var(--ok-line)' : 'var(--line-2)'}`,
+            background: viewed ? 'var(--ok-bg)' : 'var(--bg-1)',
+            color: viewed ? 'var(--ok)' : 'var(--fg-2)',
+            fontSize: 11,
+            fontWeight: 500,
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+            flexShrink: 0,
+          }}
+        >
+          {viewed && <Check size={11} strokeWidth={2.5} aria-hidden />}
+          Viewed
+        </button>
+
+        {isTablet && (
+          <div
+            role="group"
+            aria-label="Diff layout"
+            style={{
+              display: 'inline-flex',
+              border: '1px solid var(--line-2)',
+              borderRadius: 6,
+              overflow: 'hidden',
+              flexShrink: 0,
+            }}
+          >
+            {(['unified', 'split'] as const).map((view) => (
+              <button
+                key={view}
+                type="button"
+                aria-pressed={diffView === view}
+                onClick={() => onSetDiffView(view)}
+                style={{
+                  height: 30,
+                  padding: '0 8px',
+                  border: 0,
+                  cursor: 'pointer',
+                  fontSize: 11,
+                  background: diffView === view ? 'var(--bg-3)' : 'var(--bg-1)',
+                  color: diffView === view ? 'var(--fg-0)' : 'var(--fg-3)',
+                }}
+              >
+                {view === 'unified' ? 'Unified' : 'Split'}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <span style={{ display: 'inline-flex', gap: 2, flexShrink: 0 }}>
+          <button
+            type="button"
+            onClick={onPrev}
+            title="Previous file"
+            aria-label="Previous file"
+            disabled={idx <= 0}
+            style={iconBtn(idx <= 0, true)}
+          >
+            <ChevronLeft size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={onNext}
+            title="Next file"
+            aria-label="Next file"
+            disabled={idx >= total - 1}
+            style={iconBtn(idx >= total - 1, true)}
+          >
+            <ChevronRight size={14} />
+          </button>
+        </span>
+      </div>
+    );
+  }
+
   return (
     <div
       style={{
@@ -786,13 +1250,13 @@ function StickyFileBar({
   );
 }
 
-function iconBtn(disabled: boolean): CSSProperties {
+function iconBtn(disabled: boolean, compact = false): CSSProperties {
   return {
-    width: 22,
-    height: 20,
-    borderRadius: 3,
-    border: 'none',
-    background: 'transparent',
+    width: compact ? 32 : 22,
+    height: compact ? 32 : 20,
+    borderRadius: compact ? 6 : 3,
+    border: compact ? '1px solid var(--line-1)' : 'none',
+    background: compact ? 'var(--bg-1)' : 'transparent',
     color: disabled ? 'var(--fg-4)' : 'var(--fg-2)',
     cursor: disabled ? 'default' : 'pointer',
     fontSize: 14,
@@ -813,6 +1277,10 @@ function FileCard({
   onToggleViewed,
   fontSize,
   lineHeight,
+  effectiveView,
+  isCompact,
+  isMobile,
+  stickyBarHeight,
 }: {
   file: DiffFile;
   prUrl: string;
@@ -821,6 +1289,10 @@ function FileCard({
   onToggleViewed: () => void;
   fontSize: number;
   lineHeight: number;
+  effectiveView: DiffView;
+  isCompact: boolean;
+  isMobile: boolean;
+  stickyBarHeight: number;
 }): JSX.Element {
   return (
     <article
@@ -831,7 +1303,7 @@ function FileCard({
         borderTop: '1px solid var(--line-2)',
         background: 'var(--bg-1)',
         opacity: viewed ? 0.7 : 1,
-        scrollMarginTop: 36,
+        scrollMarginTop: stickyBarHeight,
       }}
     >
       <header
@@ -868,10 +1340,11 @@ function FileCard({
           {file.path}
         </span>
         {!file.binary && !file.truncated && (file.adds > 0 || file.dels > 0) && (
-          <ChangeBar adds={file.adds} dels={file.dels} />
+          <ChangeBar adds={file.adds} dels={file.dels} hideBar={isMobile} />
         )}
         <ViewedCheckbox
           viewed={viewed}
+          compact={isCompact}
           onClick={(e) => {
             e.stopPropagation();
             onToggleViewed();
@@ -884,6 +1357,8 @@ function FileCard({
         inlineComments={inlineComments}
         fontSize={fontSize}
         lineHeight={lineHeight}
+        effectiveView={effectiveView}
+        isMobile={isMobile}
       />
     </article>
   );
@@ -895,12 +1370,16 @@ function FileBody({
   inlineComments,
   fontSize,
   lineHeight,
+  effectiveView,
+  isMobile,
 }: {
   file: DiffFile;
   prUrl: string;
   inlineComments: Map<string, TimelineEvent[]>;
   fontSize: number;
   lineHeight: number;
+  effectiveView: DiffView;
+  isMobile: boolean;
 }): JSX.Element {
   if (file.binary) {
     return (
@@ -1018,6 +1497,8 @@ function FileBody({
           inlineComments={inlineComments}
           fontSize={fontSize}
           lineHeight={lineHeight}
+          view={effectiveView}
+          isMobile={isMobile}
         />
       ))}
     </div>
@@ -1033,6 +1514,8 @@ function Hunk({
   inlineComments,
   fontSize,
   lineHeight,
+  view,
+  isMobile,
 }: {
   hunk: DiffHunk;
   path: string;
@@ -1040,14 +1523,15 @@ function Hunk({
   inlineComments: Map<string, TimelineEvent[]>;
   fontSize: number;
   lineHeight: number;
+  view: DiffView;
+  isMobile: boolean;
 }): JSX.Element {
-  const view = useUIStore((s) => s.diffView);
   const pairs = useMemo(() => view === 'split' ? splitDiffRows(hunk.rows) : [], [view, hunk.rows]);
   return (
     <div>
       <div
         style={{
-          padding: view === 'split' ? '4px 12px' : '4px 12px 4px 96px',
+          padding: view === 'split' || isMobile ? '5px 12px' : '4px 12px 4px 96px',
           fontFamily: 'var(--font-mono)',
           // Trails the code by the same 0.5px the shipped 11.5/11 pair did.
           fontSize: fontSize - 0.5,
@@ -1103,8 +1587,19 @@ function Hunk({
         const thread = key ? inlineComments.get(key) : undefined;
         return (
           <div key={i}>
-            <DiffLineEl row={row} fontSize={fontSize} lineHeight={lineHeight} />
-            {thread && thread.length > 0 && <InlineThread events={thread} prUrl={prUrl} />}
+            <DiffLineEl
+              row={row}
+              fontSize={fontSize}
+              lineHeight={lineHeight}
+              isMobile={isMobile}
+            />
+            {thread && thread.length > 0 && (
+              <InlineThread
+                events={thread}
+                prUrl={prUrl}
+                isMobile={isMobile}
+              />
+            )}
           </div>
         );
       })}
@@ -1143,10 +1638,12 @@ function DiffLineEl({
   row,
   fontSize,
   lineHeight,
+  isMobile = false,
 }: {
   row: DiffRow;
   fontSize: number;
   lineHeight: number;
+  isMobile?: boolean;
 }): JSX.Element {
   const isAdd = row.kind === 'add';
   const isDel = row.kind === 'del';
@@ -1174,7 +1671,7 @@ function DiffLineEl({
         // long lines push past the container width and trigger
         // horizontal scroll on the parent.
         display: 'grid',
-        gridTemplateColumns: '40px 40px 16px auto',
+        gridTemplateColumns: isMobile ? '34px 14px auto' : '40px 40px 16px auto',
         minWidth: '100%',
         width: 'max-content',
         fontFamily: 'var(--font-mono)',
@@ -1183,8 +1680,14 @@ function DiffLineEl({
         background: bg,
       }}
     >
-      <span style={lineNumStyle(gutterBg)}>{row.ln ?? ''}</span>
-      <span style={lineNumStyle(gutterBg)}>{row.rn ?? ''}</span>
+      {isMobile ? (
+        <span style={lineNumStyle(gutterBg)}>{row.rn ?? row.ln ?? ''}</span>
+      ) : (
+        <>
+          <span style={lineNumStyle(gutterBg)}>{row.ln ?? ''}</span>
+          <span style={lineNumStyle(gutterBg)}>{row.rn ?? ''}</span>
+        </>
+      )}
       <span
         style={{
           textAlign: 'center',
@@ -1197,7 +1700,7 @@ function DiffLineEl({
       </span>
       <span
         style={{
-          paddingLeft: 8,
+          paddingLeft: isMobile ? 4 : 8,
           paddingRight: 14,
           color: 'var(--fg-0)',
           whiteSpace: 'pre',
@@ -1227,16 +1730,22 @@ function InlineThread({
   events,
   prUrl,
   compact = false,
+  isMobile = false,
 }: {
   events: TimelineEvent[];
   prUrl: string;
   compact?: boolean;
+  isMobile?: boolean;
 }): JSX.Element {
   return (
     <div
       data-inline-thread
       style={{
-        margin: compact ? '4px 8px 8px' : '4px 12px 8px 96px',
+        margin: compact
+          ? '4px 8px 8px'
+          : isMobile
+            ? '6px 10px 8px 10px'
+            : '4px 12px 8px 96px',
         overflowWrap: 'anywhere',
         border: '1px solid var(--line-2)',
         borderRadius: 6,
@@ -1290,6 +1799,9 @@ function DiffFooter({
   hiddenGenerated,
   onShowGenerated,
   prUrl,
+  isCompact,
+  fontSize,
+  onAdjustFontSize,
 }: {
   shownCount: number;
   fetchedCount: number;
@@ -1297,6 +1809,9 @@ function DiffFooter({
   hiddenGenerated: number;
   onShowGenerated: () => void;
   prUrl: string;
+  isCompact: boolean;
+  fontSize: number;
+  onAdjustFontSize: (delta: number) => void;
 }): JSX.Element {
   const truncatedFetch = totalChanged > fetchedCount;
   return (
@@ -1307,40 +1822,96 @@ function DiffFooter({
         color: 'var(--fg-3)',
         fontSize: 11,
         background: 'var(--bg-0)',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: 12,
       }}
     >
-      End of diff · <span className="mono">{shownCount}</span> file
-      {shownCount !== 1 ? 's' : ''}
-      {hiddenGenerated > 0 && (
-        <>
-          {' '}
-          ·{' '}
-          <a
-            onClick={onShowGenerated}
+      {isCompact && (
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8,
+            color: 'var(--fg-3)',
+            fontSize: 11,
+          }}
+        >
+          <span>Font:</span>
+          <button
+            type="button"
+            disabled={fontSize <= DIFF_FONT_MIN}
+            onClick={() => onAdjustFontSize(-1)}
+            aria-label="Decrease diff font size"
             style={{
-              color: 'var(--info)',
-              cursor: 'pointer',
-              textDecoration: 'none',
+              height: 28,
+              padding: '0 10px',
+              borderRadius: 5,
+              border: '1px solid var(--line-2)',
+              background: 'var(--bg-1)',
+              color: 'var(--fg-1)',
+              cursor: fontSize <= DIFF_FONT_MIN ? 'default' : 'pointer',
+              opacity: fontSize <= DIFF_FONT_MIN ? 0.4 : 1,
             }}
           >
-            Show {hiddenGenerated} generated
-          </a>
-        </>
-      )}
-      {truncatedFetch && (
-        <>
-          {' '}
-          · Showing first {fetchedCount} of {totalChanged} changed files —{' '}
-          <a
-            href={`${prUrl}/files`}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{ color: 'var(--info)', textDecoration: 'none' }}
+            A−
+          </button>
+          <span className="mono num">{fontSize}px</span>
+          <button
+            type="button"
+            disabled={fontSize >= DIFF_FONT_MAX}
+            onClick={() => onAdjustFontSize(1)}
+            aria-label="Increase diff font size"
+            style={{
+              height: 28,
+              padding: '0 10px',
+              borderRadius: 5,
+              border: '1px solid var(--line-2)',
+              background: 'var(--bg-1)',
+              color: 'var(--fg-1)',
+              cursor: fontSize >= DIFF_FONT_MAX ? 'default' : 'pointer',
+              opacity: fontSize >= DIFF_FONT_MAX ? 0.4 : 1,
+            }}
           >
-            view full set on GitHub
-          </a>
-        </>
+            A+
+          </button>
+        </div>
       )}
+      <div>
+        End of diff · <span className="mono">{shownCount}</span> file
+        {shownCount !== 1 ? 's' : ''}
+        {hiddenGenerated > 0 && (
+          <>
+            {' '}
+            ·{' '}
+            <a
+              onClick={onShowGenerated}
+              style={{
+                color: 'var(--info)',
+                cursor: 'pointer',
+                textDecoration: 'none',
+              }}
+            >
+              Show {hiddenGenerated} generated
+            </a>
+          </>
+        )}
+        {truncatedFetch && (
+          <>
+            {' '}
+            · Showing first {fetchedCount} of {totalChanged} changed files —{' '}
+            <a
+              href={`${prUrl}/files`}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: 'var(--info)', textDecoration: 'none' }}
+            >
+              view full set on GitHub
+            </a>
+          </>
+        )}
+      </div>
     </div>
   );
 }

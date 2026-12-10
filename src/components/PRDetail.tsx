@@ -26,6 +26,8 @@ import {
   PanelLeft,
   MessageSquare,
   GitMerge,
+  MoreHorizontal,
+  RotateCw,
 } from 'lucide-react';
 import { formatDistanceToNowStrict } from 'date-fns';
 import type { DashboardPR, TimelineEvent } from '../types/dashboard';
@@ -68,6 +70,7 @@ import { reviewActionEnabled, type ReviewEvent } from '../lib/reviewActions';
 import { formatRerunError, type RerunMode } from '../lib/rerun';
 import { DIFF_FONT_MAX, DIFF_FONT_MIN, redactToken } from '../lib/storage';
 import { useUIStore } from '../store';
+import { useBreakpoint } from '../hooks/useBreakpoint';
 
 interface Props {
   pr: DashboardPR;
@@ -125,8 +128,10 @@ export function PRDetail({
   // shouldn't still be open on the next one.
   const [detailsExpanded, setDetailsExpanded] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
   const [armedVerdict, setArmedVerdict] = useState<ReviewEvent | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const { isCompact, isMobile, isTablet } = useBreakpoint();
 
   // j/k navigation swaps `pr` in place rather than remounting, so the
   // collapsible chrome has to be reset by hand — otherwise you land on
@@ -134,6 +139,7 @@ export function PRDetail({
   useEffect(() => {
     setDetailsExpanded(false);
     setReviewOpen(false);
+    setActionsOpen(false);
     setArmedVerdict(null);
   }, [pr.id]);
 
@@ -237,243 +243,390 @@ export function PRDetail({
   const reduceMotion = prefersReducedMotion();
 
   return (
-    <div
-      // Backdrop. Click anywhere outside the panel to dismiss; Esc
-      // is still wired through useKeyboardNav.
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 50,
-        background: 'rgba(0, 0, 0, 0.35)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        // A 24px gutter would overflow a 96vh panel; when maximized the
-        // panel's own vh sizing provides the breathing room.
-        padding: maximized ? 0 : 24,
-      }}
-    >
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Pull request ${pr.repoNameWithOwner} #${pr.number}`}
-        // Stop clicks inside the panel from bubbling to the backdrop
-        // and triggering close.
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: maximized ? MODAL_WIDTH_MAX : MODAL_WIDTH,
-          height: maximized ? MODAL_HEIGHT_MAX : MODAL_HEIGHT,
-          background: 'var(--bg-1)',
-          border: '1px solid var(--line-2)',
-          borderRadius: 10,
-          boxShadow: '0 32px 80px rgba(0, 0, 0, 0.45)',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          transition: reduceMotion
-            ? undefined
-            : 'width 120ms ease, height 120ms ease',
-        }}
-      >
       <div
+        // Backdrop. Click anywhere outside the panel to dismiss; Esc
+        // is still wired through useKeyboardNav.
+        onClick={onClose}
         style={{
-          padding: '14px 18px',
-          borderBottom: '1px solid var(--line-1)',
+          position: 'fixed',
+          inset: 0,
+          zIndex: 50,
+          background: 'rgba(0, 0, 0, 0.35)',
           display: 'flex',
           alignItems: 'center',
-          gap: 10,
+          justifyContent: 'center',
+          // A 24px gutter would overflow a 96vh panel; when maximized the
+          // panel's own vh sizing provides the breathing room.
+          padding: isMobile ? 0 : isTablet ? 16 : maximized ? 0 : 24,
         }}
       >
-        <span className="mono" style={{ fontSize: 11.5, color: 'var(--fg-3)' }}>
-          {pr.repoNameWithOwner}
-        </span>
-        <span style={{ color: 'var(--fg-4)' }}>·</span>
-        <span className="mono" style={{ fontSize: 11.5, color: 'var(--fg-2)' }}>
-          #{pr.number}
-        </span>
-        <span style={{ flex: 1 }} />
-        {navTotal > 1 && (
-          <NavControls
-            navIndex={navIndex}
-            navTotal={navTotal}
-            prevId={prevId}
-            nextId={nextId}
-            onNavigate={onNavigate}
-          />
-        )}
-        {/* Diff view controls — only meaningful while reading code. */}
-        {isDiff && (
-          <>
-            <div role="group" aria-label="Diff layout" style={{ display: 'flex', border: '1px solid var(--line-2)', borderRadius: 'var(--r-1)', overflow: 'hidden', flexShrink: 0 }}>
-              {(['unified', 'split'] as const).map((view) => (
-                <button
-                  key={view}
-                  type="button"
-                  aria-pressed={diffView === view}
-                  onClick={() => setDiffView(view)}
-                  style={{
-                    padding: '4px 8px', border: 0, cursor: 'pointer', fontSize: 11,
-                    background: diffView === view ? 'var(--bg-3)' : 'var(--bg-1)',
-                    color: diffView === view ? 'var(--fg-0)' : 'var(--fg-3)',
-                  }}
-                >
-                  {view === 'unified' ? 'Unified' : 'Split'}
-                </button>
-              ))}
-            </div>
-            <FontStepper size={fontSize} onAdjust={adjustFontSize} />
-            <IconToggle
-              on={!railOpen}
-              onClick={toggleRail}
-              label={railOpen ? 'Hide file rail ([)' : 'Show file rail ([)'}
+        <aside
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Pull request ${pr.repoNameWithOwner} #${pr.number}`}
+          // Stop clicks inside the panel from bubbling to the backdrop
+          // and triggering close.
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            width: isCompact
+              ? '100%'
+              : maximized
+                ? MODAL_WIDTH_MAX
+                : MODAL_WIDTH,
+            height: isCompact
+              ? '100%'
+              : maximized
+                ? MODAL_HEIGHT_MAX
+                : MODAL_HEIGHT,
+            background: 'var(--bg-1)',
+            border: isMobile ? 'none' : '1px solid var(--line-2)',
+            borderRadius: isMobile ? 0 : isTablet ? 12 : 10,
+            boxShadow: isMobile ? 'none' : '0 32px 80px rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            transition: reduceMotion
+              ? undefined
+              : 'width 120ms ease, height 120ms ease',
+          }}
+        >
+        {isCompact ? (
+          <div
+            style={{
+              height: 50,
+              padding: '0 10px',
+              borderBottom: '1px solid var(--line-1)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              flexShrink: 0,
+            }}
+          >
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={isMobile ? 'Back to inbox' : 'Close'}
+              style={{
+                height: 36,
+                width: isTablet ? 36 : undefined,
+                padding: isTablet ? 0 : '0 8px',
+                borderRadius: 7,
+                border: 'none',
+                background: 'transparent',
+                color: 'var(--fg-1)',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 4,
+                fontSize: 13,
+                fontWeight: 500,
+                flexShrink: 0,
+              }}
             >
-              <PanelLeft size={13} />
-            </IconToggle>
-            <span
-              aria-hidden
-              style={{ width: 1, height: 18, background: 'var(--line-2)' }}
-            />
-          </>
-        )}
-        <a
-          href={pr.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Open on GitHub"
-          style={{
-            height: 24,
-            padding: '0 8px',
-            borderRadius: 4,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 4,
-            color: 'var(--fg-2)',
-            fontSize: 11,
-            textDecoration: 'none',
-          }}
-        >
-          <ExternalLink size={12} />
-          Open
-        </a>
-        <button
-          onClick={toggleMaximized}
-          aria-label={maximized ? 'Restore size' : 'Maximize'}
-          aria-pressed={maximized}
-          title={maximized ? 'Restore (⇧⌘F)' : 'Maximize (⇧⌘F)'}
-          style={headerIconBtnStyle}
-        >
-          {maximized ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-        </button>
-        <button
-          onClick={onClose}
-          aria-label="Close"
-          title="Close (Esc)"
-          style={headerIconBtnStyle}
-        >
-          <X size={14} />
-        </button>
-      </div>
-
-      {/* Reading tabs collapse the ~200px info block to one line so the
-          primary content keeps the modal's vertical space. */}
-      {isReading && (
-        <PRContextStrip
-          pr={pr}
-          expanded={detailsExpanded}
-          onToggle={() => setDetailsExpanded((v) => !v)}
-        />
-      )}
-      {(!isReading || detailsExpanded) && (
-        <PRInfoBlock pr={pr} mergeableTone={mergeableTone} />
-      )}
-
-      <TabStrip
-        activeTab={activeTab}
-        onChange={setActiveTab}
-        timelineCount={pr.timeline.length}
-        commitCount={pr.commitCount}
-        fileCount={pr.changedFiles}
-        ciStatus={pr.ciStatus}
-      />
-
-      {conversation.isLoading && <div role="status" style={{ padding: 12, color: 'var(--fg-2)' }}>Loading conversation…</div>}
-      {conversation.error && <ErrorBanner tone="err" title="Couldn't load conversation" body={(conversation.error.message.split(token || '\0').join(token ? redactToken(token) : ''))} actionLabel="Retry" onAction={() => void conversation.refetch()} />}
-      {activeTab === 'timeline' && (
-        <div
-          id="pr-panel-timeline"
-          role="tabpanel"
-          aria-labelledby="pr-tab-timeline"
-          style={{
-            padding: '14px 18px',
-            overflow: 'auto',
-            flex: 1,
-          }}
-          className="scroll-zone"
-        >
-          <SectionLabel>Timeline</SectionLabel>
-          <Timeline events={pr.timeline} prUrl={pr.url} />
-
-        <div style={{ height: 20 }} />
-
-        <SectionLabel>Reviewers ({pr.reviewers.length})</SectionLabel>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {pr.reviewers.length === 0 && (
-            <div style={{ fontSize: 12, color: 'var(--fg-3)' }}>
-              No reviewers yet.
-            </div>
-          )}
-          {pr.reviewers.map((r, i) => {
-            const { c, b } =
-              r.state === 'changes'
-                ? { c: 'var(--err)', b: 'requested changes' }
-                : r.state === 'approved'
-                  ? { c: 'var(--ok)', b: 'approved' }
-                  : r.state === 'commented'
-                    ? { c: 'var(--info)', b: 'commented' }
-                    : r.state === 'requested'
-                      ? { c: 'var(--fg-3)', b: 'review requested' }
-                      : { c: 'var(--fg-3)', b: 'pending' };
-            return (
-              <div
-                key={`${r.login}-${i}`}
+              {isTablet ? (
+                <X size={16} />
+              ) : (
+                <>
+                  <ChevronLeft size={16} />
+                  <span>Back</span>
+                </>
+              )}
+            </button>
+            <div
+              style={{
+                minWidth: 0,
+                flex: 1,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 5,
+                justifyContent: isTablet ? 'flex-start' : 'center',
+              }}
+            >
+              <span
+                className="mono"
                 style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: '6px 10px',
-                  borderRadius: 5,
-                  background: 'var(--bg-2)',
+                  fontSize: 11.5,
+                  color: 'var(--fg-3)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
                 }}
               >
-                <Avatar user={r} size={18} />
-                <span
-                  style={{ fontSize: 12, color: 'var(--fg-0)', fontWeight: 500 }}
-                >
-                  @{r.login}
-                </span>
-                <span style={{ flex: 1 }} />
-                <span style={{ fontSize: 11, color: c }}>{b}</span>
-                <span
-                  className="mono"
-                  style={{
-                    fontSize: 10.5,
-                    color: 'var(--fg-3)',
-                    minWidth: 60,
-                    textAlign: 'right',
-                  }}
-                >
-                  {r.submittedAt
-                    ? formatDistanceToNowStrict(new Date(r.submittedAt)) + ' ago'
-                    : '—'}
-                </span>
+                {isTablet
+                  ? pr.repoNameWithOwner
+                  : pr.repoNameWithOwner.split('/').pop() ?? pr.repoNameWithOwner}
+              </span>
+              <span
+                className="mono"
+                style={{
+                  fontSize: 11.5,
+                  color: 'var(--fg-1)',
+                  fontWeight: 600,
+                  flexShrink: 0,
+                }}
+              >
+                #{pr.number}
+              </span>
+            </div>
+            {navTotal > 1 && (
+              <NavControls
+                navIndex={navIndex}
+                navTotal={navTotal}
+                prevId={prevId}
+                nextId={nextId}
+                onNavigate={onNavigate}
+                compact
+              />
+            )}
+            <button
+              type="button"
+              onClick={() => setActionsOpen(true)}
+              aria-label="More actions"
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 7,
+                border: 'none',
+                background: 'transparent',
+                color: 'var(--fg-1)',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <MoreHorizontal size={16} />
+            </button>
+          </div>
+        ) : (
+        <div
+          style={{
+            padding: '14px 18px',
+            borderBottom: '1px solid var(--line-1)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+          }}
+        >
+          <span className="mono" style={{ fontSize: 11.5, color: 'var(--fg-3)' }}>
+            {pr.repoNameWithOwner}
+          </span>
+          <span style={{ color: 'var(--fg-4)' }}>·</span>
+          <span className="mono" style={{ fontSize: 11.5, color: 'var(--fg-2)' }}>
+            #{pr.number}
+          </span>
+          <span style={{ flex: 1 }} />
+          {navTotal > 1 && (
+            <NavControls
+              navIndex={navIndex}
+              navTotal={navTotal}
+              prevId={prevId}
+              nextId={nextId}
+              onNavigate={onNavigate}
+            />
+          )}
+          {/* Diff view controls — only meaningful while reading code. */}
+          {isDiff && (
+            <>
+              <div role="group" aria-label="Diff layout" style={{ display: 'flex', border: '1px solid var(--line-2)', borderRadius: 'var(--r-1)', overflow: 'hidden', flexShrink: 0 }}>
+                {(['unified', 'split'] as const).map((view) => (
+                  <button
+                    key={view}
+                    type="button"
+                    aria-pressed={diffView === view}
+                    onClick={() => setDiffView(view)}
+                    style={{
+                      padding: '4px 8px', border: 0, cursor: 'pointer', fontSize: 11,
+                      background: diffView === view ? 'var(--bg-3)' : 'var(--bg-1)',
+                      color: diffView === view ? 'var(--fg-0)' : 'var(--fg-3)',
+                    }}
+                  >
+                    {view === 'unified' ? 'Unified' : 'Split'}
+                  </button>
+                ))}
               </div>
-            );
-          })}
+              <FontStepper size={fontSize} onAdjust={adjustFontSize} />
+              <IconToggle
+                on={!railOpen}
+                onClick={toggleRail}
+                label={railOpen ? 'Hide file rail ([)' : 'Show file rail ([)'}
+              >
+                <PanelLeft size={13} />
+              </IconToggle>
+              <span
+                aria-hidden
+                style={{ width: 1, height: 18, background: 'var(--line-2)' }}
+              />
+            </>
+          )}
+          <a
+            href={pr.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open on GitHub"
+            style={{
+              height: 24,
+              padding: '0 8px',
+              borderRadius: 4,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              color: 'var(--fg-2)',
+              fontSize: 11,
+              textDecoration: 'none',
+            }}
+          >
+            <ExternalLink size={12} />
+            Open
+          </a>
+          <button
+            onClick={toggleMaximized}
+            aria-label={maximized ? 'Restore size' : 'Maximize'}
+            aria-pressed={maximized}
+            title={maximized ? 'Restore (⇧⌘F)' : 'Maximize (⇧⌘F)'}
+            style={headerIconBtnStyle}
+          >
+            {maximized ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+          </button>
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            title="Close (Esc)"
+            style={headerIconBtnStyle}
+          >
+            <X size={14} />
+          </button>
         </div>
+        )}
 
-        </div>
-      )}
+        {/* Reading tabs collapse the ~200px info block to one line so the
+            primary content keeps the modal's vertical space. */}
+        {isReading && (
+          isCompact ? (
+            <CompactReadingStrip
+              pr={pr}
+              expanded={detailsExpanded}
+              onToggle={() => setDetailsExpanded((v) => !v)}
+            />
+          ) : (
+            <PRContextStrip
+              pr={pr}
+              expanded={detailsExpanded}
+              onToggle={() => setDetailsExpanded((v) => !v)}
+            />
+          )
+        )}
+        {(!isCompact && (!isReading || detailsExpanded)) && (
+          <PRInfoBlock pr={pr} mergeableTone={mergeableTone} />
+        )}
+        {isCompact && ((isTablet && !isReading) || (isReading && detailsExpanded)) && (
+          <div
+            className="scroll-zone"
+            style={{
+              maxHeight: isReading ? '45vh' : undefined,
+              overflowY: isReading ? 'auto' : undefined,
+              flexShrink: 0,
+            }}
+          >
+            <PRInfoBlock pr={pr} mergeableTone={mergeableTone} isMobile={isMobile} />
+          </div>
+        )}
+
+        <TabStrip
+          activeTab={activeTab}
+          onChange={setActiveTab}
+          timelineCount={pr.timeline.length}
+          commitCount={pr.commitCount}
+          fileCount={pr.changedFiles}
+          ciStatus={pr.ciStatus}
+          isCompact={isCompact}
+          isTablet={isTablet}
+        />
+
+        {conversation.isLoading && <div role="status" style={{ padding: 12, color: 'var(--fg-2)' }}>Loading conversation…</div>}
+        {conversation.error && <ErrorBanner tone="err" title="Couldn't load conversation" body={(conversation.error.message.split(token || '\0').join(token ? redactToken(token) : ''))} actionLabel="Retry" onAction={() => void conversation.refetch()} />}
+        {activeTab === 'timeline' && (
+          <div
+            id="pr-panel-timeline"
+            role="tabpanel"
+            aria-labelledby="pr-tab-timeline"
+            style={{
+              padding: isMobile ? 0 : '14px 18px',
+              overflow: 'auto',
+              flex: 1,
+            }}
+            className="scroll-zone"
+          >
+            {isMobile && (
+              <PRInfoBlock pr={pr} mergeableTone={mergeableTone} isMobile />
+            )}
+            <div style={{ padding: isMobile ? '14px 14px 18px' : 0 }}>
+              <SectionLabel>Timeline</SectionLabel>
+              <Timeline events={pr.timeline} prUrl={pr.url} isMobile={isMobile} />
+
+              <div style={{ height: 20 }} />
+
+              <SectionLabel>Reviewers ({pr.reviewers.length})</SectionLabel>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {pr.reviewers.length === 0 && (
+                  <div style={{ fontSize: 12, color: 'var(--fg-3)' }}>
+                    No reviewers yet.
+                  </div>
+                )}
+                {pr.reviewers.map((r, i) => {
+                  const { c, b } =
+                    r.state === 'changes'
+                      ? { c: 'var(--err)', b: 'requested changes' }
+                      : r.state === 'approved'
+                        ? { c: 'var(--ok)', b: 'approved' }
+                        : r.state === 'commented'
+                          ? { c: 'var(--info)', b: 'commented' }
+                          : r.state === 'requested'
+                            ? { c: 'var(--fg-3)', b: 'review requested' }
+                            : { c: 'var(--fg-3)', b: 'pending' };
+                  return (
+                    <div
+                      key={`${r.login}-${i}`}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: isMobile ? '8px 10px' : '6px 10px',
+                        borderRadius: isMobile ? 7 : 5,
+                        border: isMobile ? '1px solid var(--line-1)' : 'none',
+                        background: 'var(--bg-2)',
+                      }}
+                    >
+                      <Avatar user={r} size={isMobile ? 20 : 18} />
+                      <span
+                        style={{ fontSize: 12, color: 'var(--fg-0)', fontWeight: 500 }}
+                      >
+                        @{r.login}
+                      </span>
+                      <span style={{ flex: 1 }} />
+                      <span style={{ fontSize: 11, color: c }}>{b}</span>
+                      <span
+                        className="mono"
+                        style={{
+                          fontSize: 10.5,
+                          color: 'var(--fg-3)',
+                          minWidth: isMobile ? 48 : 60,
+                          textAlign: 'right',
+                        }}
+                      >
+                        {r.submittedAt
+                          ? formatDistanceToNowStrict(new Date(r.submittedAt)) + ' ago'
+                          : '—'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
       {activeTab === 'checks' && (
         <div
           id="pr-panel-checks"
@@ -509,6 +662,155 @@ export function PRDetail({
         </div>
       )}
 
+      {isCompact ? (
+        <>
+          <div
+            className="safe-pb"
+            style={{
+              padding: '9px 12px',
+              borderTop: '1px solid var(--line-2)',
+              background: 'var(--bg-2)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              flexShrink: 0,
+            }}
+          >
+            {!pr.isMerged ? (
+              <button
+                type="button"
+                onClick={() => setReviewOpen(true)}
+                style={{
+                  flex: 1,
+                  height: 40,
+                  padding: '0 14px',
+                  borderRadius: 8,
+                  border: '1px solid var(--line-3)',
+                  background: 'var(--bg-1)',
+                  color: 'var(--fg-0)',
+                  cursor: 'pointer',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 7,
+                }}
+              >
+                <MessageSquare size={14} aria-hidden />
+                <span>
+                  {pr.viewerIsAuthor ? 'Comment / Merge' : 'Review PR'}
+                </span>
+              </button>
+            ) : (
+              <span
+                style={{
+                  flex: 1,
+                  fontSize: 12,
+                  color: 'var(--fg-3)',
+                  paddingLeft: 4,
+                }}
+              >
+                Merged PR
+              </span>
+            )}
+            <OpenOnGitHub url={pr.url} compact />
+          </div>
+
+          {reviewOpen && !pr.isMerged && (
+            <div
+              onClick={() => setReviewOpen(false)}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                zIndex: 65,
+                background: 'rgba(0, 0, 0, 0.55)',
+                display: 'flex',
+                alignItems: 'flex-end',
+                justifyContent: 'center',
+              }}
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Submit review for #${pr.number}`}
+                onClick={(e) => e.stopPropagation()}
+                className="safe-pb-sheet"
+                style={{
+                  width: '100%',
+                  maxWidth: 540,
+                  background: 'var(--bg-1)',
+                  borderTop: '1px solid var(--line-2)',
+                  borderRadius: '16px 16px 0 0',
+                  padding: '8px 14px 16px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                  boxShadow: '0 -12px 40px rgba(0, 0, 0, 0.4)',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'center' }}>
+                  <span
+                    style={{
+                      width: 36,
+                      height: 4,
+                      borderRadius: 2,
+                      background: 'var(--line-3)',
+                    }}
+                  />
+                </div>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <strong style={{ fontSize: 14, color: 'var(--fg-0)' }}>
+                    Submit review · #{pr.number}
+                  </strong>
+                  <button
+                    type="button"
+                    onClick={() => setReviewOpen(false)}
+                    aria-label="Close review sheet"
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: 6,
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--fg-2)',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+                <ReviewComposer
+                  key={pr.id}
+                  pr={pr}
+                  armed={armedVerdict}
+                  onArm={setArmedVerdict}
+                  textareaRef={composerRef}
+                  compact
+                  isMobile={isMobile}
+                  onSubmitted={() => setReviewOpen(false)}
+                />
+              </div>
+            </div>
+          )}
+
+          {actionsOpen && (
+            <OverflowActionsSheet
+              pr={pr}
+              onClose={() => setActionsOpen(false)}
+            />
+          )}
+        </>
+      ) : (
       <div
         style={{
           padding: isReading ? '8px 16px' : 10,
@@ -591,24 +893,25 @@ export function PRDetail({
           </div>
         )}
       </div>
+      )}
       </aside>
     </div>
   );
 }
 
-function OpenOnGitHub({ url }: { url: string }) {
+function OpenOnGitHub({ url, compact = false }: { url: string; compact?: boolean }) {
   return (
     <a
       href={url}
       target="_blank"
       rel="noopener noreferrer"
       style={{
-        height: 30,
-        padding: '0 12px',
-        borderRadius: 6,
+        height: compact ? 40 : 30,
+        padding: compact ? '0 14px' : '0 12px',
+        borderRadius: compact ? 8 : 6,
         background: 'var(--accent)',
         color: 'var(--accent-fg)',
-        fontSize: 12,
+        fontSize: compact ? 13 : 12,
         fontWeight: 600,
         display: 'inline-flex',
         alignItems: 'center',
@@ -617,8 +920,8 @@ function OpenOnGitHub({ url }: { url: string }) {
         flexShrink: 0,
       }}
     >
-      <ExternalLink size={12} />
-      Open on GitHub
+      <ExternalLink size={compact ? 13 : 12} />
+      {compact ? 'GitHub' : 'Open on GitHub'}
     </a>
   );
 }
@@ -669,21 +972,24 @@ const headerIconBtnStyle: React.CSSProperties = {
 function PRInfoBlock({
   pr,
   mergeableTone,
+  isMobile = false,
 }: {
   pr: DashboardPR;
   mergeableTone: keyof typeof TONE_STYLE;
+  isMobile?: boolean;
 }) {
   return (
     <div
       style={{
-        padding: '16px 18px 14px 18px',
+        padding: isMobile ? '14px 14px 12px' : '16px 18px 14px 18px',
         borderBottom: '1px solid var(--line-1)',
+        background: 'var(--bg-1)',
       }}
     >
       <h2
         style={{
           margin: 0,
-          fontSize: 16,
+          fontSize: isMobile ? 15.5 : 16,
           fontWeight: 600,
           letterSpacing: '-0.015em',
           color: 'var(--fg-0)',
@@ -726,9 +1032,13 @@ function PRInfoBlock({
 
       <div
         style={{
-          marginTop: 14,
+          marginTop: isMobile ? 12 : 14,
           display: 'grid',
-          gridTemplateColumns: pr.greptile ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)',
+          gridTemplateColumns: isMobile
+            ? 'repeat(2, 1fr)'
+            : pr.greptile
+              ? 'repeat(4, 1fr)'
+              : 'repeat(3, 1fr)',
           gap: 8,
         }}
       >
@@ -790,7 +1100,8 @@ function PRInfoBlock({
         style={{
           marginTop: 12,
           display: 'flex',
-          gap: 16,
+          gap: isMobile ? '6px 14px' : 16,
+          flexWrap: isMobile ? 'wrap' : 'nowrap',
           alignItems: 'center',
           fontSize: 11.5,
           color: 'var(--fg-2)',
@@ -877,6 +1188,66 @@ function greptileTone(score: number): keyof typeof TONE_STYLE {
   if (score === 4) return 'neutral';
   if (score === 3) return 'warn';
   return 'err';
+}
+
+/** Compact single-line reading context strip for mobile/tablet. */
+function CompactReadingStrip({
+  pr,
+  expanded,
+  onToggle,
+}: {
+  pr: DashboardPR;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={expanded}
+      title={expanded ? 'Hide full PR details' : 'Show full PR details'}
+      style={{
+        padding: '8px 14px',
+        border: 'none',
+        borderBottom: '1px solid var(--line-1)',
+        background: 'var(--bg-2)',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        minWidth: 0,
+        width: '100%',
+        textAlign: 'left',
+        cursor: 'pointer',
+        color: 'inherit',
+        flexShrink: 0,
+      }}
+    >
+      <Avatar user={pr.author} size={18} />
+      <span
+        style={{
+          fontSize: 12.5,
+          fontWeight: 600,
+          color: 'var(--fg-0)',
+          whiteSpace: 'nowrap',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          minWidth: 0,
+          flex: 1,
+        }}
+      >
+        {pr.title}
+      </span>
+      <span className="mono" style={{ fontSize: 11, color: 'var(--ok)', flexShrink: 0 }}>
+        +{pr.additions}
+      </span>
+      <span className="mono" style={{ fontSize: 11, color: 'var(--err)', flexShrink: 0 }}>
+        −{pr.deletions}
+      </span>
+      <span style={{ color: 'var(--fg-3)', display: 'inline-flex', flexShrink: 0 }}>
+        {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+      </span>
+    </button>
+  );
 }
 
 /** One-line replacement for the info block while a reading tab is up. */
@@ -1478,12 +1849,14 @@ function NavControls({
   prevId,
   nextId,
   onNavigate,
+  compact = false,
 }: {
   navIndex: number;
   navTotal: number;
   prevId: string | null;
   nextId: string | null;
   onNavigate: (id: string) => void;
+  compact?: boolean;
 }) {
   // Counter is `index + 1 / total`. When the selected PR has fallen
   // out of the nav list (rare — e.g. the bucket it was in just got
@@ -1500,8 +1873,9 @@ function NavControls({
       style={{
         display: 'inline-flex',
         alignItems: 'center',
-        gap: 2,
-        marginRight: 4,
+        gap: compact ? 1 : 2,
+        marginRight: compact ? 0 : 4,
+        flexShrink: 0,
       }}
     >
       <button
@@ -1509,16 +1883,16 @@ function NavControls({
         disabled={prevDisabled}
         title="Previous PR (k or ←)"
         aria-label="Previous PR"
-        style={navBtnStyle(prevDisabled)}
+        style={navBtnStyle(prevDisabled, compact)}
       >
-        <ChevronLeft size={14} />
+        <ChevronLeft size={compact ? 16 : 14} />
       </button>
       <span
         className="mono num"
         style={{
           fontSize: 11,
           color: 'var(--fg-3)',
-          minWidth: 44,
+          minWidth: compact ? 30 : 44,
           textAlign: 'center',
           fontVariantNumeric: 'tabular-nums',
         }}
@@ -1530,20 +1904,20 @@ function NavControls({
         disabled={nextDisabled}
         title="Next PR (j or →)"
         aria-label="Next PR"
-        style={navBtnStyle(nextDisabled)}
+        style={navBtnStyle(nextDisabled, compact)}
       >
-        <ChevronRight size={14} />
+        <ChevronRight size={compact ? 16 : 14} />
       </button>
     </span>
   );
 }
 
-function navBtnStyle(disabled: boolean): React.CSSProperties {
+function navBtnStyle(disabled: boolean, compact = false): React.CSSProperties {
   return {
-    height: 24,
-    width: 24,
+    height: compact ? 34 : 24,
+    width: compact ? 32 : 24,
     border: 'none',
-    borderRadius: 4,
+    borderRadius: compact ? 6 : 4,
     background: 'transparent',
     color: disabled ? 'var(--fg-4)' : 'var(--fg-2)',
     cursor: disabled ? 'default' : 'pointer',
@@ -1560,6 +1934,8 @@ function TabStrip({
   commitCount,
   fileCount,
   ciStatus,
+  isCompact = false,
+  isTablet = false,
 }: {
   activeTab: DrawerTab;
   onChange: (tab: DrawerTab) => void;
@@ -1567,6 +1943,8 @@ function TabStrip({
   commitCount: number;
   fileCount: number;
   ciStatus: DashboardPR['ciStatus'];
+  isCompact?: boolean;
+  isTablet?: boolean;
 }) {
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>): void {
     const current = DRAWER_TABS.indexOf(activeTab);
@@ -1592,12 +1970,15 @@ function TabStrip({
       role="tablist"
       aria-label="Pull request details"
       onKeyDown={onKeyDown}
+      className={isCompact ? 'no-scrollbar' : undefined}
       style={{
-        padding: '0 14px',
+        padding: isCompact ? (isTablet ? '0 14px' : '0 6px') : '0 14px',
         display: 'flex',
         gap: 0,
         borderBottom: '1px solid var(--line-2)',
         background: 'var(--bg-1)',
+        overflowX: isCompact ? 'auto' : undefined,
+        flexShrink: 0,
       }}
     >
       <TabButton
@@ -1606,6 +1987,8 @@ function TabStrip({
         count={timelineCount}
         active={activeTab === 'timeline'}
         onClick={() => onChange('timeline')}
+        isCompact={isCompact}
+        isTablet={isTablet}
       />
       <TabButton
         tab="commits"
@@ -1613,6 +1996,8 @@ function TabStrip({
         count={commitCount}
         active={activeTab === 'commits'}
         onClick={() => onChange('commits')}
+        isCompact={isCompact}
+        isTablet={isTablet}
       />
       <TabButton
         tab="diff"
@@ -1620,6 +2005,8 @@ function TabStrip({
         count={fileCount}
         active={activeTab === 'diff'}
         onClick={() => onChange('diff')}
+        isCompact={isCompact}
+        isTablet={isTablet}
       />
       <TabButton
         tab="checks"
@@ -1628,6 +2015,8 @@ function TabStrip({
         ciStatus={ciStatus}
         active={activeTab === 'checks'}
         onClick={() => onChange('checks')}
+        isCompact={isCompact}
+        isTablet={isTablet}
       />
     </div>
   );
@@ -1646,6 +2035,8 @@ function TabButton({
   ciStatus,
   active,
   onClick,
+  isCompact = false,
+  isTablet = false,
 }: {
   tab: DrawerTab;
   label: string;
@@ -1653,6 +2044,8 @@ function TabButton({
   ciStatus?: DashboardPR['ciStatus'];
   active: boolean;
   onClick: () => void;
+  isCompact?: boolean;
+  isTablet?: boolean;
 }) {
   return (
     <button
@@ -1663,12 +2056,12 @@ function TabButton({
       tabIndex={active ? 0 : -1}
       onClick={onClick}
       style={{
-        height: 36,
-        padding: '0 12px',
+        height: isCompact ? 40 : 36,
+        padding: isCompact ? (isTablet ? '0 14px' : '0 11px') : '0 12px',
         border: 'none',
         background: 'transparent',
         color: active ? 'var(--fg-0)' : 'var(--fg-2)',
-        fontSize: 12,
+        fontSize: isCompact ? 12.5 : 12,
         fontWeight: active ? 600 : 500,
         cursor: 'pointer',
         fontFamily: 'var(--font-sans)',
@@ -1679,6 +2072,8 @@ function TabButton({
         alignItems: 'center',
         gap: 6,
         marginBottom: -1,
+        whiteSpace: 'nowrap',
+        flexShrink: 0,
       }}
     >
       {label}
@@ -1791,7 +2186,15 @@ function StatusCard({
   );
 }
 
-function Timeline({ events, prUrl }: { events: TimelineEvent[]; prUrl: string }) {
+function Timeline({
+  events,
+  prUrl,
+  isMobile = false,
+}: {
+  events: TimelineEvent[];
+  prUrl: string;
+  isMobile?: boolean;
+}) {
   if (events.length === 0) {
     return (
       <div style={{ fontSize: 12, color: 'var(--fg-3)' }}>
@@ -1805,7 +2208,7 @@ function Timeline({ events, prUrl }: { events: TimelineEvent[]; prUrl: string })
         aria-hidden
         style={{
           position: 'absolute',
-          left: 11,
+          left: isMobile ? 5.5 : 11,
           top: 8,
           bottom: 8,
           width: 1,
@@ -1813,7 +2216,7 @@ function Timeline({ events, prUrl }: { events: TimelineEvent[]; prUrl: string })
         }}
       />
       {events.map((e) => (
-        <TimelineItem key={e.id} event={e} prUrl={prUrl} />
+        <TimelineItem key={e.id} event={e} prUrl={prUrl} isMobile={isMobile} />
       ))}
     </div>
   );
@@ -1831,7 +2234,15 @@ const EVENT_META: Record<
   comment: { dot: 'var(--info)', verb: 'commented' },
 };
 
-function TimelineItem({ event, prUrl }: { event: TimelineEvent; prUrl: string }) {
+function TimelineItem({
+  event,
+  prUrl,
+  isMobile = false,
+}: {
+  event: TimelineEvent;
+  prUrl: string;
+  isMobile?: boolean;
+}) {
   const meta = EVENT_META[event.kind];
   const when = (() => {
     try {
@@ -1845,15 +2256,15 @@ function TimelineItem({ event, prUrl }: { event: TimelineEvent; prUrl: string })
       ? `${event.path}${event.line != null ? `:${event.line}` : ''}`
       : null;
   return (
-    <div style={{ position: 'relative', paddingLeft: 30, marginBottom: 12 }}>
+    <div style={{ position: 'relative', paddingLeft: isMobile ? 24 : 30, marginBottom: 12 }}>
       <div
         aria-hidden
         style={{
           position: 'absolute',
-          left: 4,
+          left: isMobile ? 0 : 4,
           top: 4,
-          width: 14,
-          height: 14,
+          width: isMobile ? 12 : 14,
+          height: isMobile ? 12 : 14,
           borderRadius: '50%',
           background: 'var(--bg-1)',
           border: `2px solid ${meta.dot}`,
@@ -1864,6 +2275,7 @@ function TimelineItem({ event, prUrl }: { event: TimelineEvent; prUrl: string })
           display: 'flex',
           alignItems: 'center',
           gap: 6,
+          flexWrap: isMobile ? 'wrap' : 'nowrap',
           fontSize: 12,
           minWidth: 0,
         }}
@@ -1888,7 +2300,7 @@ function TimelineItem({ event, prUrl }: { event: TimelineEvent; prUrl: string })
         >
           {meta.verb}
         </span>
-        {locationLabel && (
+        {locationLabel && !isMobile && (
           <span
             className="mono"
             style={{
@@ -1919,6 +2331,22 @@ function TimelineItem({ event, prUrl }: { event: TimelineEvent; prUrl: string })
           {when}
         </span>
       </div>
+      {locationLabel && isMobile && (
+        <div
+          className="mono"
+          style={{
+            marginTop: 3,
+            color: 'var(--accent)',
+            fontSize: 10.5,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+          title={locationLabel}
+        >
+          {locationLabel}
+        </div>
+      )}
       <CommentBody event={event} prUrl={prUrl} timeline />
     </div>
   );
@@ -2083,23 +2511,336 @@ const VERDICTS: { event: ReviewEvent; label: string; tone: 'ok' | 'err' | 'neutr
   { event: 'COMMENT', label: 'Comment', tone: 'neutral' },
 ];
 
+function OverflowActionsSheet({
+  pr,
+  onClose,
+}: {
+  pr: DashboardPR;
+  onClose: () => void;
+}) {
+  const token = useUIStore((s) => s.token);
+  const rerunMutation = useRerunPipeline();
+  const draftMutation = useSetDraftState();
+  const [copiedTarget, setCopiedTarget] = useState<'branch' | 'url' | null>(null);
+  const [lastMode, setLastMode] = useState<RerunMode>('all');
+
+  const running = pr.ciStatus === 'pending';
+  const hasFailed = pr.ciStatus === 'failure';
+  const rerunError = formatRerunError(rerunMutation.error, token);
+  const draftError = (() => {
+    if (!draftMutation.error) return null;
+    let msg = draftMutation.error.message;
+    if (token) msg = msg.split(token).join(redactToken(token));
+    return msg;
+  })();
+
+  const statusText = rerunError
+    ? rerunError
+    : draftError
+      ? draftError
+      : rerunMutation.isSuccess
+        ? rerunMutation.data.started > 0
+          ? lastMode === 'failed'
+            ? `Re-running failed jobs (${rerunMutation.data.started} workflow${rerunMutation.data.started === 1 ? '' : 's'})`
+            : `Re-run started (${rerunMutation.data.started} workflow${rerunMutation.data.started === 1 ? '' : 's'})`
+          : 'Pipeline already running'
+        : null;
+
+  const isStatusError = Boolean(rerunError || draftError);
+
+  async function copy(text: string, target: 'branch' | 'url') {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedTarget(target);
+      window.setTimeout(
+        () => setCopiedTarget((cur) => (cur === target ? null : cur)),
+        1200
+      );
+    } catch {
+      /* ignore clipboard denial */
+    }
+  }
+
+  function triggerRerun(mode: RerunMode) {
+    if (running || rerunMutation.isPending) return;
+    setLastMode(mode);
+    rerunMutation.mutate({
+      repoNameWithOwner: pr.repoNameWithOwner,
+      headSha: pr.headSha,
+      mode,
+    });
+  }
+
+  const rowStyle: React.CSSProperties = {
+    minHeight: 46,
+    width: '100%',
+    padding: '8px 12px',
+    borderRadius: 8,
+    border: 'none',
+    background: 'transparent',
+    color: 'var(--fg-0)',
+    display: 'flex',
+    alignItems: 'center',
+    gap: 12,
+    cursor: 'pointer',
+    textAlign: 'left',
+    textDecoration: 'none',
+  };
+
+  return (
+    <div
+      onClick={onClose}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 65,
+        background: 'rgba(0, 0, 0, 0.52)',
+        display: 'flex',
+        alignItems: 'flex-end',
+        justifyContent: 'center',
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Pull request actions"
+        onClick={(e) => e.stopPropagation()}
+        className="safe-pb-sheet"
+        style={{
+          width: '100%',
+          maxWidth: 460,
+          background: 'var(--bg-1)',
+          borderTop: '1px solid var(--line-2)',
+          borderRadius: '16px 16px 0 0',
+          padding: '8px 12px 14px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 2,
+          boxShadow: '0 -12px 40px rgba(0, 0, 0, 0.4)',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'center', paddingBottom: 6 }}>
+          <span
+            style={{
+              width: 36,
+              height: 4,
+              borderRadius: 2,
+              background: 'var(--line-3)',
+            }}
+          />
+        </div>
+
+        {statusText && (
+          <div
+            role={isStatusError ? 'alert' : 'status'}
+            style={{
+              margin: '0 6px 6px',
+              padding: '8px 10px',
+              borderRadius: 7,
+              border: `1px solid ${isStatusError ? 'var(--err-line)' : 'var(--ok-line)'}`,
+              background: isStatusError ? 'var(--err-bg)' : 'var(--ok-bg)',
+              color: isStatusError ? 'var(--err)' : 'var(--ok)',
+              fontSize: 12,
+              lineHeight: 1.4,
+            }}
+          >
+            {statusText}
+          </div>
+        )}
+
+        {!pr.isMerged && (
+          <>
+            <button
+              type="button"
+              disabled={running || rerunMutation.isPending || !hasFailed}
+              onClick={() => triggerRerun('failed')}
+              style={{
+                ...rowStyle,
+                opacity: running || rerunMutation.isPending || !hasFailed ? 0.45 : 1,
+                cursor:
+                  running || rerunMutation.isPending || !hasFailed
+                    ? 'not-allowed'
+                    : 'pointer',
+              }}
+            >
+              <span style={{ width: 22, display: 'inline-flex', justifyContent: 'center', color: 'var(--fg-2)' }}>
+                <RotateCw size={15} className={rerunMutation.isPending ? 'spin' : undefined} />
+              </span>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontSize: 13, fontWeight: 500 }}>Re-run failed CI jobs</div>
+                <div style={{ fontSize: 11, color: 'var(--fg-3)' }}>
+                  {running
+                    ? 'Checks are already running'
+                    : hasFailed
+                      ? 'Triggers failed jobs and dependents'
+                      : 'No failed workflows'}
+                </div>
+              </div>
+            </button>
+            <button
+              type="button"
+              disabled={running || rerunMutation.isPending}
+              onClick={() => triggerRerun('all')}
+              style={{
+                ...rowStyle,
+                opacity: running || rerunMutation.isPending ? 0.45 : 1,
+                cursor: running || rerunMutation.isPending ? 'not-allowed' : 'pointer',
+              }}
+            >
+              <span style={{ width: 22, display: 'inline-flex', justifyContent: 'center', color: 'var(--fg-2)' }}>
+                <RotateCw size={15} className={rerunMutation.isPending ? 'spin' : undefined} />
+              </span>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontSize: 13, fontWeight: 500 }}>Re-run all workflows</div>
+                <div style={{ fontSize: 11, color: 'var(--fg-3)' }}>
+                  {running ? 'Checks are already running' : 'Revives nightly-stopped sandboxes'}
+                </div>
+              </div>
+            </button>
+          </>
+        )}
+
+        {!pr.isMerged && pr.viewerIsAuthor && (
+          <button
+            type="button"
+            disabled={draftMutation.isPending}
+            onClick={() =>
+              draftMutation.mutate(
+                { pullRequestId: pr.id, draft: !pr.isDraft },
+                { onSuccess: onClose }
+              )
+            }
+            style={{
+              ...rowStyle,
+              opacity: draftMutation.isPending ? 0.45 : 1,
+            }}
+          >
+            <span style={{ width: 22, display: 'inline-flex', justifyContent: 'center', color: 'var(--fg-2)' }}>
+              {draftMutation.isPending ? (
+                <Loader2 size={15} className="spin" />
+              ) : pr.isDraft ? (
+                <Send size={15} />
+              ) : (
+                <PenLine size={15} />
+              )}
+            </span>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: 13, fontWeight: 500 }}>
+                {pr.isDraft ? 'Mark ready for review' : 'Convert to draft'}
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--fg-3)' }}>
+                Updates PR draft state on GitHub
+              </div>
+            </div>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => void copy(`git checkout ${pr.headRefName}`, 'branch')}
+          style={rowStyle}
+        >
+          <span style={{ width: 22, display: 'inline-flex', justifyContent: 'center', color: copiedTarget === 'branch' ? 'var(--ok)' : 'var(--fg-2)' }}>
+            {copiedTarget === 'branch' ? <Check size={15} /> : <Copy size={15} />}
+          </span>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ fontSize: 13, fontWeight: 500 }}>
+              {copiedTarget === 'branch' ? 'Copied checkout command' : 'Copy git checkout command'}
+            </div>
+            <div
+              className="mono"
+              style={{
+                fontSize: 10.5,
+                color: 'var(--fg-3)',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              git checkout {pr.headRefName}
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void copy(pr.url, 'url')}
+          style={rowStyle}
+        >
+          <span style={{ width: 22, display: 'inline-flex', justifyContent: 'center', color: copiedTarget === 'url' ? 'var(--ok)' : 'var(--fg-2)' }}>
+            {copiedTarget === 'url' ? <Check size={15} /> : <Copy size={15} />}
+          </span>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ fontSize: 13, fontWeight: 500 }}>
+              {copiedTarget === 'url' ? 'Copied PR URL' : 'Copy PR URL'}
+            </div>
+            <div
+              className="mono"
+              style={{
+                fontSize: 10.5,
+                color: 'var(--fg-3)',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {pr.url.replace(/^https?:\/\//, '')}
+            </div>
+          </div>
+        </button>
+
+        <a
+          href={pr.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={onClose}
+          style={rowStyle}
+        >
+          <span style={{ width: 22, display: 'inline-flex', justifyContent: 'center', color: 'var(--fg-2)' }}>
+            <ExternalLink size={15} />
+          </span>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ fontSize: 13, fontWeight: 500 }}>Open PR on GitHub</div>
+            <div className="mono" style={{ fontSize: 10.5, color: 'var(--fg-3)' }}>
+              {pr.repoNameWithOwner} #{pr.number}
+            </div>
+          </div>
+        </a>
+      </div>
+    </div>
+  );
+}
+
 function ReviewComposer({
   pr,
   armed,
   onArm,
   textareaRef,
+  compact = false,
+  isMobile = false,
+  onSubmitted,
 }: {
   pr: DashboardPR;
   /** Verdict pre-selected by `a` / `⇧R` / `c`, submitted on ⌘↵. */
   armed: ReviewEvent | null;
   onArm: (event: ReviewEvent | null) => void;
   textareaRef: React.RefObject<HTMLTextAreaElement>;
+  compact?: boolean;
+  isMobile?: boolean;
+  onSubmitted?: () => void;
 }) {
   const [body, setBody] = useState('');
+  const [selectedVerdict, setSelectedVerdict] = useState<ReviewEvent>(
+    pr.viewerIsAuthor ? 'COMMENT' : 'APPROVE'
+  );
   const [mergeConfirmationOpen, setMergeConfirmationOpen] = useState(false);
   const token = useUIStore((s) => s.token);
   const mutation = useSubmitReview();
   const mergeMutation = useMergePullRequest();
+
+  useEffect(() => {
+    if (armed) setSelectedVerdict(armed);
+  }, [armed]);
 
   // No review actions on merged PRs — they're historical, and GitHub
   // rejects approve/request-changes on a merged PR.
@@ -2116,6 +2857,7 @@ function ReviewComposer({
         onSuccess: () => {
           setBody('');
           onArm(null);
+          onSubmitted?.();
         },
       },
     );
@@ -2125,7 +2867,7 @@ function ReviewComposer({
   // newline — this is a comment box first.
   function onTextareaKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (!(e.metaKey || e.ctrlKey) || e.key !== 'Enter') return;
-    const event = armed ?? 'COMMENT';
+    const event = armed ?? (compact ? selectedVerdict : 'COMMENT');
     if (pending || !reviewActionEnabled(event, body, pr.viewerIsAuthor)) return;
     submit(event);
     e.preventDefault();
@@ -2181,7 +2923,182 @@ function ReviewComposer({
         expectedHeadOid: pr.headSha,
         mergeMethod: pr.mergeMethod,
       },
-      { onSuccess: () => setMergeConfirmationOpen(false) },
+      {
+        onSuccess: () => {
+          setMergeConfirmationOpen(false);
+          onSubmitted?.();
+        },
+      },
+    );
+  }
+
+  if (compact) {
+    const canSubmit =
+      !actionPending &&
+      reviewActionEnabled(selectedVerdict, body, pr.viewerIsAuthor);
+    const submitTone =
+      selectedVerdict === 'APPROVE'
+        ? { bg: 'var(--ok)', fg: '#0b0d10', label: 'Submit Approval' }
+        : selectedVerdict === 'REQUEST_CHANGES'
+          ? { bg: 'var(--err)', fg: '#ffffff', label: 'Submit Changes' }
+          : { bg: 'var(--accent)', fg: 'var(--accent-fg)', label: 'Submit Comment' };
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div
+          role="radiogroup"
+          aria-label="Review verdict"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: 6,
+          }}
+        >
+          {VERDICTS.map(({ event, label, tone }) => {
+            const blockedAsAuthor = pr.viewerIsAuthor && event !== 'COMMENT';
+            const active = selectedVerdict === event;
+            const t =
+              tone === 'ok'
+                ? TONE_STYLE.ok
+                : tone === 'err'
+                  ? TONE_STYLE.err
+                  : TONE_STYLE.info;
+            const shortLabel = event === 'REQUEST_CHANGES' ? 'Changes' : label;
+            return (
+              <button
+                key={event}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                disabled={blockedAsAuthor || actionPending}
+                onClick={() => setSelectedVerdict(event)}
+                style={{
+                  height: 38,
+                  borderRadius: 8,
+                  border: active ? `1px solid ${t.bd}` : '1px solid var(--line-2)',
+                  background: active ? t.b : 'var(--bg-2)',
+                  color: active ? t.c : 'var(--fg-2)',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: blockedAsAuthor ? 'not-allowed' : 'pointer',
+                  opacity: blockedAsAuthor ? 0.4 : 1,
+                }}
+              >
+                {shortLabel}
+              </button>
+            );
+          })}
+        </div>
+
+        <textarea
+          ref={textareaRef}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          onKeyDown={onTextareaKeyDown}
+          aria-label="Review comment"
+          placeholder={
+            selectedVerdict === 'APPROVE'
+              ? 'Leave a review comment (optional for Approve)…'
+              : 'Comment required for this verdict…'
+          }
+          rows={3}
+          disabled={actionPending}
+          style={{
+            width: '100%',
+            resize: 'none',
+            padding: '10px 12px',
+            borderRadius: 8,
+            border: '1px solid var(--line-2)',
+            background: 'var(--bg-2)',
+            color: 'var(--fg-0)',
+            fontSize: isMobile ? 16 : 13,
+            fontFamily: 'var(--font-sans)',
+            lineHeight: 1.45,
+            boxSizing: 'border-box',
+          }}
+        />
+
+        {errorMessage && (
+          <div
+            role="alert"
+            style={{
+              fontSize: 11.5,
+              color: 'var(--err)',
+              lineHeight: 1.4,
+            }}
+          >
+            {errorMessage}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            type="button"
+            disabled={!canSubmit}
+            onClick={() => submit(selectedVerdict)}
+            style={{
+              flex: 1,
+              height: 42,
+              borderRadius: 8,
+              border: 'none',
+              background: canSubmit ? submitTone.bg : 'var(--bg-3)',
+              color: canSubmit ? submitTone.fg : 'var(--fg-3)',
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: canSubmit ? 'pointer' : 'not-allowed',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+            }}
+          >
+            {pending && <Loader2 size={14} className="spin" aria-hidden />}
+            {submitTone.label}
+          </button>
+          {isReadyToMerge(pr) && (
+            <button
+              type="button"
+              onClick={openMergeConfirmation}
+              disabled={!mergeEnabled}
+              title={mergeTitle}
+              style={{
+                height: 42,
+                padding: '0 16px',
+                borderRadius: 8,
+                border: '1px solid var(--ok-line)',
+                background: 'var(--ok-bg)',
+                color: 'var(--ok)',
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: mergeEnabled ? 'pointer' : 'not-allowed',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                flexShrink: 0,
+              }}
+            >
+              {mergeMutation.isPending ? (
+                <Loader2 size={13} className="spin" aria-hidden />
+              ) : (
+                <GitMerge size={13} aria-hidden />
+              )}
+              Merge
+            </button>
+          )}
+        </div>
+
+        {mergeConfirmationOpen && (
+          <MergeConfirmationDialog
+            pr={pr}
+            pending={mergeMutation.isPending}
+            errorMessage={mergeErrorMessage}
+            onCancel={() => {
+              if (!mergeMutation.isPending) setMergeConfirmationOpen(false);
+            }}
+            onConfirm={confirmMerge}
+          />
+        )}
+      </div>
     );
   }
 
@@ -2349,7 +3266,7 @@ function MergeConfirmationDialog({
               color: 'var(--fg-1)',
               fontSize: 12.5,
               lineHeight: 1.5,
-              whiteSpace: 'nowrap',
+              overflowWrap: 'anywhere',
             }}
           >
             Merge{' '}

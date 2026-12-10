@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ExternalLink, Check, AlertCircle, Loader2 } from 'lucide-react';
 import { testConnection } from '../lib/github';
 import { useUIStore } from '../store';
+import { useBreakpoint } from '../hooks/useBreakpoint';
 import { redactToken } from '../lib/storage';
 import { Kbd } from './primitives';
 
@@ -18,6 +19,7 @@ export function TokenSetup() {
   const [input, setInput] = useState('');
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const setToken = useUIStore((s) => s.setToken);
+  const { isMobile, isTouch } = useBreakpoint();
 
   async function onTest() {
     const token = input.trim();
@@ -44,18 +46,19 @@ export function TokenSetup() {
   return (
     <div
       style={{
-        minHeight: '100vh',
+        minHeight: '100dvh',
         width: '100%',
         background: 'var(--bg-0)',
         display: 'flex',
-        alignItems: 'center',
+        alignItems: isMobile ? 'flex-start' : 'center',
         justifyContent: 'center',
-        padding: 24,
+        padding: isMobile ? '20px 14px' : 24,
       }}
     >
       <div
         style={{
-          width: 480,
+          width: '100%',
+          maxWidth: 480,
           background: 'var(--bg-1)',
           border: '1px solid var(--line-1)',
           borderRadius: 10,
@@ -159,13 +162,13 @@ export function TokenSetup() {
             placeholder="ghp_… or github_pat_…"
             style={{
               width: '100%',
-              height: 34,
+              height: isMobile ? 42 : 34,
               padding: '0 12px',
               border: '1px solid var(--line-2)',
               background: 'var(--bg-2)',
-              borderRadius: 6,
+              borderRadius: isMobile ? 8 : 6,
               color: 'var(--fg-0)',
-              fontSize: 13,
+              fontSize: isMobile ? 16 : 13,
               fontFamily: 'var(--font-mono)',
               outline: 'none',
             }}
@@ -176,22 +179,29 @@ export function TokenSetup() {
 
           <div style={{ height: 12 }} />
 
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div
+            style={{
+              display: isMobile ? 'grid' : 'flex',
+              gridTemplateColumns: isMobile ? '1fr' : undefined,
+              gap: 8,
+            }}
+          >
             <button
               onClick={onTest}
               disabled={status.kind === 'testing' || !input.trim()}
               style={{
-                height: 32,
+                height: isMobile ? 42 : 32,
                 padding: '0 14px',
-                borderRadius: 6,
+                borderRadius: isMobile ? 8 : 6,
                 border: '1px solid var(--line-2)',
                 background: 'var(--bg-2)',
                 color: 'var(--fg-0)',
-                fontSize: 12,
+                fontSize: isMobile ? 13 : 12,
                 fontWeight: 500,
                 cursor: status.kind === 'testing' ? 'default' : 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
+                justifyContent: 'center',
                 gap: 6,
                 opacity: !input.trim() ? 0.5 : 1,
               }}
@@ -206,22 +216,23 @@ export function TokenSetup() {
               onClick={onSave}
               disabled={status.kind !== 'ok'}
               style={{
-                height: 32,
+                height: isMobile ? 42 : 32,
                 padding: '0 14px',
-                borderRadius: 6,
+                borderRadius: isMobile ? 8 : 6,
                 border: 'none',
                 background: status.kind === 'ok' ? 'var(--accent)' : 'var(--bg-3)',
                 color: status.kind === 'ok' ? 'var(--accent-fg)' : 'var(--fg-3)',
-                fontSize: 12,
+                fontSize: isMobile ? 13 : 12,
                 fontWeight: 600,
                 cursor: status.kind === 'ok' ? 'pointer' : 'default',
                 display: 'inline-flex',
                 alignItems: 'center',
+                justifyContent: 'center',
                 gap: 6,
               }}
             >
               Continue
-              <Kbd>↵</Kbd>
+              {!isTouch && <Kbd>↵</Kbd>}
             </button>
           </div>
 

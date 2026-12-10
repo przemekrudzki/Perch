@@ -29,6 +29,7 @@ import {
   type RerunMode,
 } from '../lib/rerun';
 import { useUIStore } from '../store';
+import { useBreakpoint } from '../hooks/useBreakpoint';
 import { CIStatusChip } from './primitives';
 
 function status(item: Pick<PipelineStep, 'status' | 'conclusion'>) {
@@ -152,6 +153,7 @@ export function RerunSplitButton({
 }: RerunSplitButtonProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const { isCompact } = useBreakpoint();
 
   useEffect(() => {
     if (disabled) setMenuOpen(false);
@@ -190,9 +192,9 @@ export function RerunSplitButton({
       ? failedTitle
       : allTitle;
 
-  const height = compact ? 26 : 30;
-  const fontSize = compact ? 11.5 : 12;
-  const horizontalPad = compact ? '0 9px' : '0 11px';
+  const height = isCompact ? 34 : compact ? 26 : 30;
+  const fontSize = compact && !isCompact ? 11.5 : 12;
+  const horizontalPad = compact && !isCompact ? '0 9px' : '0 11px';
 
   const baseButtonStyle = {
     height,
@@ -251,7 +253,7 @@ export function RerunSplitButton({
         title={disabled ? disabledReason : 'More re-run options'}
         style={{
           ...baseButtonStyle,
-          padding: compact ? '0 5px' : '0 7px',
+          padding: isCompact ? '0 10px' : compact ? '0 5px' : '0 7px',
           borderLeft: 'none',
           borderRadius: '0 var(--r-2) var(--r-2) 0',
         }}
@@ -290,7 +292,7 @@ export function RerunSplitButton({
             style={{
               width: '100%',
               textAlign: 'left',
-              padding: '6px 9px',
+              padding: isCompact ? '10px 12px' : '6px 9px',
               border: 'none',
               borderRadius: 'var(--r-1)',
               background: 'transparent',
@@ -311,7 +313,7 @@ export function RerunSplitButton({
             style={{
               width: '100%',
               textAlign: 'left',
-              padding: '6px 9px',
+              padding: isCompact ? '10px 12px' : '6px 9px',
               border: 'none',
               borderRadius: 'var(--r-1)',
               background: 'transparent',
@@ -340,6 +342,7 @@ function JobRow({
   runCompleted: boolean;
 }) {
   const token = useUIStore((s) => s.token);
+  const { isCompact, isMobile } = useBreakpoint();
   const jobMutation = useRerunJob();
   const errorMessage = formatRerunError(jobMutation.error, token);
   const retryDisabled = !runCompleted || jobMutation.isPending;
@@ -347,32 +350,79 @@ function JobRow({
     ? 'Workflow is still running — wait for completion to re-run an individual job'
     : `Re-run job "${job.name}" (and any dependent jobs)`;
 
+  const jobMeta = `${status(job).label}${
+    pipelineDuration(job.started_at, job.completed_at)
+      ? ` · ${pipelineDuration(job.started_at, job.completed_at)}`
+      : ''
+  }`;
+
   return (
-    <div style={{ borderBottom: '1px solid var(--line-1)' }}>
+    <div
+      style={
+        isCompact
+          ? {
+              background: 'var(--bg-1)',
+              border: '1px solid var(--line-1)',
+              borderRadius: 8,
+              marginBottom: 8,
+              padding: '0 12px',
+            }
+          : { borderBottom: '1px solid var(--line-1)' }
+      }
+    >
       <details open={job.status === 'in_progress' || isFailedRun(job)}>
         <summary
           style={{
             display: 'flex',
             gap: 10,
             alignItems: 'center',
-            padding: '12px 0',
+            padding: isCompact ? '10px 0' : '12px 0',
+            minHeight: isCompact ? 48 : undefined,
             cursor: 'pointer',
-            flexWrap: 'wrap',
+            flexWrap: isMobile ? 'nowrap' : 'wrap',
           }}
         >
           <StatusIcon item={job} />
-          <span style={{ overflowWrap: 'anywhere', flex: 1 }}>{job.name}</span>
-          <span className="mono" style={{ fontSize: 12, color: 'var(--fg-2)' }}>
-            {status(job).label}{' '}
-            {pipelineDuration(job.started_at, job.completed_at) &&
-              `· ${pipelineDuration(job.started_at, job.completed_at)}`}
-          </span>
+          {isMobile ? (
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span
+                style={{
+                  display: 'block',
+                  overflowWrap: 'anywhere',
+                  fontSize: 13,
+                  fontWeight: 500,
+                  color: 'var(--fg-0)',
+                }}
+              >
+                {job.name}
+              </span>
+              <span
+                className="mono"
+                style={{
+                  display: 'block',
+                  fontSize: 11,
+                  color: 'var(--fg-2)',
+                  marginTop: 2,
+                }}
+              >
+                {jobMeta}
+              </span>
+            </span>
+          ) : (
+            <>
+              <span style={{ overflowWrap: 'anywhere', flex: 1 }}>{job.name}</span>
+              <span className="mono" style={{ fontSize: 12, color: 'var(--fg-2)' }}>
+                {jobMeta}
+              </span>
+            </>
+          )}
           {!pr.isMerged && (
             <span
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
+                flexShrink: 0,
               }}
             >
               {jobMutation.isSuccess && (
@@ -405,12 +455,12 @@ function JobRow({
                   if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
                 }}
                 style={{
-                  width: 24,
-                  height: 22,
+                  width: isCompact ? 36 : 24,
+                  height: isCompact ? 36 : 22,
                   padding: 0,
-                  borderRadius: 'var(--r-1)',
+                  borderRadius: isCompact ? 7 : 'var(--r-1)',
                   border: '1px solid var(--line-2)',
-                  background: 'var(--bg-1)',
+                  background: isCompact ? 'var(--bg-2)' : 'var(--bg-1)',
                   color: 'var(--fg-1)',
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -420,15 +470,20 @@ function JobRow({
                 }}
               >
                 {jobMutation.isPending ? (
-                  <Loader2 size={11} className="spin" aria-hidden />
+                  <Loader2 size={isCompact ? 13 : 11} className="spin" aria-hidden />
                 ) : (
-                  <RotateCw size={11} aria-hidden />
+                  <RotateCw size={isCompact ? 13 : 11} aria-hidden />
                 )}
               </button>
             </span>
           )}
         </summary>
-        <div style={{ padding: '0 0 12px 25px' }}>
+        <div
+          style={{
+            padding: isCompact ? '8px 0 12px 24px' : '0 0 12px 25px',
+            borderTop: isCompact ? '1px solid var(--line-1)' : undefined,
+          }}
+        >
           {job.steps.map((step) => (
             <div
               key={step.number}
@@ -613,8 +668,9 @@ function WorkflowRunSection({
 
 export function PipelineChecks({ pr }: { pr: DashboardPR }) {
   const query = usePipeline(pr, true);
+  const { isMobile } = useBreakpoint();
   return (
-    <div style={{ padding: 20 }}>
+    <div style={{ padding: isMobile ? 14 : 20 }}>
       {query.isLoading && <p role="status">Loading GitHub Actions…</p>}
       {query.error && (
         <div role="alert" style={{ color: 'var(--err)', marginBottom: 16 }}>

@@ -14,6 +14,7 @@ interface UIState {
   detailOpen: boolean;
   settingsOpen: boolean;
   helpOpen: boolean;
+  navDrawerOpen: boolean;
   searchQuery: string;
   viewFilter: SidebarView;
   staleOnly: boolean;
@@ -40,6 +41,7 @@ interface UIState {
   setDetailOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
   setHelpOpen: (open: boolean) => void;
+  setNavDrawerOpen: (open: boolean) => void;
   setSearchQuery: (q: string) => void;
   setViewFilter: (view: SidebarView) => void;
   setStaleOnly: (stale: boolean) => void;
@@ -67,6 +69,7 @@ export const useUIStore = create<UIState>((set) => ({
   detailOpen: false,
   settingsOpen: false,
   helpOpen: false,
+  navDrawerOpen: false,
   searchQuery: '',
   viewFilter: 'inbox',
   staleOnly: false,
@@ -141,6 +144,7 @@ export const useUIStore = create<UIState>((set) => ({
   setDetailOpen: (open) => set({ detailOpen: open }),
   setSettingsOpen: (open) => set({ settingsOpen: open }),
   setHelpOpen: (open) => set({ helpOpen: open }),
+  setNavDrawerOpen: (open) => set({ navDrawerOpen: open }),
   setSearchQuery: (q) => set({ searchQuery: q }),
   setViewFilter: (viewFilter) => set({ viewFilter }),
   setStaleOnly: (staleOnly) => set({ staleOnly }),

@@ -29,6 +29,7 @@ export function ErrorBanner({
         background: t.b,
         display: 'flex',
         alignItems: 'flex-start',
+        flexWrap: 'wrap',
         gap: 10,
       }}
     >

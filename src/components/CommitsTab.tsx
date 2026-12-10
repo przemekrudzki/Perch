@@ -13,6 +13,7 @@ import type { CommitSortOrder, PRCommit } from '../types/commits';
 import { groupCommitsByLocalDay, orderCommits } from '../lib/commits';
 import { redactToken } from '../lib/storage';
 import { usePRCommits } from '../hooks/usePRCommits';
+import { useBreakpoint } from '../hooks/useBreakpoint';
 import { useUIStore } from '../store';
 import { Avatar } from './primitives';
 
@@ -104,6 +105,7 @@ function CommitsBody({
   copiedSha: string | null;
   onCopiedShaChange: (sha: string | null) => void;
 }): JSX.Element {
+  const { isCompact, isMobile } = useBreakpoint();
   const groups = useMemo(
     () => groupCommitsByLocalDay(orderCommits(commits, sortOrder)),
     [commits, sortOrder]
@@ -129,7 +131,7 @@ function CommitsBody({
         minHeight: 0,
         overflow: 'auto',
         background: 'var(--bg-0)',
-        padding: '0 18px 20px',
+        padding: isMobile ? '0 14px 20px' : '0 18px 20px',
       }}
     >
       <div
@@ -207,6 +209,8 @@ function CommitsBody({
                   )
                 }
                 onCopy={() => void copySha(commit.sha)}
+                isCompact={isCompact}
+                isMobile={isMobile}
               />
             ))}
           </div>
@@ -269,6 +273,8 @@ function CommitRow({
   divided,
   onToggle,
   onCopy,
+  isCompact,
+  isMobile,
 }: {
   commit: PRCommit;
   expanded: boolean;
@@ -276,6 +282,8 @@ function CommitRow({
   divided: boolean;
   onToggle: () => void;
   onCopy: () => void;
+  isCompact: boolean;
+  isMobile: boolean;
 }): JSX.Element {
   const authorLabel = commit.author.login
     ? `@${commit.author.login}`
@@ -376,7 +384,7 @@ function CommitRow({
         <div
           id={panelId}
           style={{
-            padding: '12px 14px 14px 44px',
+            padding: isMobile ? '12px 14px 14px 14px' : '12px 14px 14px 44px',
             borderTop: '1px solid var(--line-1)',
             background: 'var(--bg-2)',
           }}
@@ -418,7 +426,7 @@ function CommitRow({
             <button
               onClick={onCopy}
               aria-label={copied ? 'Commit SHA copied' : 'Copy full commit SHA'}
-              style={detailActionStyle}
+              style={{ ...detailActionStyle, height: isCompact ? 32 : 26 }}
             >
               {copied ? (
                 <Check size={11} aria-hidden />
@@ -431,7 +439,11 @@ function CommitRow({
               href={commit.url}
               target="_blank"
               rel="noopener noreferrer"
-              style={{ ...detailActionStyle, textDecoration: 'none' }}
+              style={{
+                ...detailActionStyle,
+                height: isCompact ? 32 : 26,
+                textDecoration: 'none',
+              }}
             >
               <ExternalLink size={11} aria-hidden />
               Open commit
@@ -439,7 +451,12 @@ function CommitRow({
           </div>
           <div
             className="mono"
-            style={{ marginTop: 8, color: 'var(--fg-4)', fontSize: 9.5 }}
+            style={{
+              marginTop: 8,
+              color: 'var(--fg-4)',
+              fontSize: 9.5,
+              overflowWrap: 'anywhere',
+            }}
           >
             {commit.sha}
           </div>

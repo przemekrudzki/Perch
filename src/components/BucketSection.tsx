@@ -1,5 +1,6 @@
 import type { Bucket, DashboardUser } from '../types/dashboard';
 import { useUIStore } from '../store';
+import { useBreakpoint } from '../hooks/useBreakpoint';
 import { PRRow } from './PRRow';
 
 interface Props {
@@ -31,6 +32,7 @@ export function BucketSection({
 }: Props) {
   const collapsedBuckets = useUIStore((s) => s.collapsedBuckets);
   const toggleBucket = useUIStore((s) => s.toggleBucket);
+  const { isCompact, isMobile, isTablet } = useBreakpoint();
   const collapsed = collapsedBuckets.has(bucket.id);
   const empty = bucket.items.length === 0;
 
@@ -54,8 +56,13 @@ export function BucketSection({
           width: '100%',
           display: 'flex',
           alignItems: 'center',
-          gap: 10,
-          padding: '10px 14px',
+          gap: isCompact ? 9 : 10,
+          minHeight: isCompact ? 40 : undefined,
+          padding: isCompact
+            ? isTablet
+              ? '8px 16px'
+              : '8px 14px'
+            : '10px 14px',
           cursor: 'pointer',
           userSelect: 'none',
           borderTop: '1px solid var(--line-1)',
@@ -103,7 +110,7 @@ export function BucketSection({
           {countLabel}
         </span>
         <span style={{ flex: 1 }} />
-        {metaLabel && (
+        {metaLabel && !isMobile && (
           <span style={{ fontSize: 11, color: 'var(--fg-3)' }}>{metaLabel}</span>
         )}
         <svg
@@ -129,9 +136,9 @@ export function BucketSection({
       {!collapsed && (
         <div id={`bucket-${bucket.id}`}>
           {loading && empty ? (
-            <BucketEmpty text="Loading recently merged PRs…" loading />
+            <BucketEmpty text="Loading recently merged PRs…" loading isMobile={isMobile} />
           ) : empty ? (
-            <BucketEmpty text={emptyText ?? 'All clear.'} />
+            <BucketEmpty text={emptyText ?? 'All clear.'} isMobile={isMobile} />
           ) : (
             bucket.items.map((pr) => (
               <PRRow
@@ -159,15 +166,17 @@ export function BucketSection({
 function BucketEmpty({
   text,
   loading = false,
+  isMobile = false,
 }: {
   text: string;
   loading?: boolean;
+  isMobile?: boolean;
 }) {
   return (
     <div
       role={loading ? 'status' : undefined}
       style={{
-        padding: '14px 14px 16px 36px',
+        padding: isMobile ? '14px 16px' : '14px 14px 16px 36px',
         display: 'flex',
         alignItems: 'center',
         gap: 10,
