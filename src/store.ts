@@ -96,7 +96,7 @@ export const useUIStore = create<UIState>((set) => ({
   },
   setTheme: (theme) => {
     storage.setTheme(theme);
-    document.documentElement.dataset.theme = theme;
+    applyTheme(theme);
     set({ theme });
   },
   setNotificationsEnabled: (enabled) => {
@@ -177,7 +177,16 @@ export const useUIStore = create<UIState>((set) => ({
     }),
 }));
 
+function applyTheme(theme: Theme): void {
+  if (typeof document === 'undefined') return;
+  document.documentElement.dataset.theme = theme;
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (meta) {
+    meta.content = theme === 'light' ? '#f6f5f2' : '#0b0d10';
+  }
+}
+
 // Initialize the theme on import
 if (typeof document !== 'undefined') {
-  document.documentElement.dataset.theme = storage.getTheme();
+  applyTheme(storage.getTheme());
 }
